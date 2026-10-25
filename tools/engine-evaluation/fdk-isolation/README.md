@@ -34,12 +34,27 @@ No SDK/native tool was installed. Local evidence covers patch replay on a second
 checkout, all twelve normalized blobs, unchanged LICENSE, whitespace, TOML/feature propagation
 analysis and seventeen synthetic graph/inventory guard cases. It is not Cargo resolution or compilation.
 
-## Manual CI experiment, after source review and final handoff
+## CI experiment, after reviewed publication
 
-The conductor alone may dispatch
-[codec-isolation.yml](../../../.github/workflows/codec-isolation.yml) on the approved RoomFlow
-branch. It is workflow_dispatch only: two isolated windows-2025 jobs, ALAC-off and default-AAC
-positive control, with pinned checkout/upload actions and read-only repository permissions.
+The conductor's publication of the approved source starts
+[codec-isolation.yml](../../../.github/workflows/codec-isolation.yml) through a narrow push trigger:
+only stage/p02-discovery-engine, and only changes to this workflow, fdk-isolation/**, the exact
+OpenAir lock/provenance, Verify-PinnedLock.ps1 or root .gitattributes. Branch and path filters both
+have to match. Documentation-only/app/test changes do not start the experiment. A job-level ref
+guard also restricts manual runs to this stage branch. There is no main/tag/PR/schedule trigger.
+workflow_dispatch is retained for future use, but it does not replace the push path.
+
+Reason for the trigger repair: on published RoomFlow 417fcda, the conductor's command
+`gh workflow run codec-isolation.yml --repo mrklintan/RoomFlow --ref stage/p02-discovery-engine`
+returned HTTP404, 'workflow codec-isolation.yml not found on the default branch'. This is
+GitHub's [workflow_dispatch default-branch discovery requirement](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch),
+not a token/sandbox failure. The filtered push event uses the reviewed stage source; no bootstrap,
+cherry-pick or early merge onto main is required. GitHub documents the
+[combined branch/path filters](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore).
+Actual hosted triggering is still pending publication and must be verified by exact run head.
+
+The experiment still has two isolated windows-2025 jobs, ALAC-off and default-AAC positive control,
+with unchanged pinned checkout/upload actions and read-only repository permissions.
 They use the existing audited OpenAir lock/provenance and official Rust1.99.1 with runner MSVC.
 Compilation executes ordinary build scripts/procedural macros; it never starts the candidate program.
 

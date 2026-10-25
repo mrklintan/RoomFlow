@@ -1,10 +1,20 @@
 name: Compile-only codec isolation research
 on:
+  push:
+    branches: [stage/p02-discovery-engine]
+    paths:
+      - '.github/workflows/codec-isolation.yml'
+      - 'tools/engine-evaluation/fdk-isolation/**'
+      - 'tools/engine-evaluation/OpenAir.Cargo.lock'
+      - 'tools/engine-evaluation/OpenAir.lock-provenance.json'
+      - 'tools/engine-evaluation/Verify-PinnedLock.ps1'
+      - '.gitattributes'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   research:
+    if: github.ref == 'refs/heads/stage/p02-discovery-engine'
     runs-on: windows-2025
     timeout-minutes: 25
     strategy:

@@ -126,7 +126,7 @@ through the conductor; no rights holder has been contacted and no purchase has b
 
 ## Current compile-only follow-up
 
-The bounded isolation patch and manual two-mode Windows experiment are now prepared for source
+The bounded isolation patch and narrowly triggered two-mode Windows experiment are now prepared for source
 review in [compile-only research tooling](../../tools/engine-evaluation/fdk-isolation/README.md).
 The pristine upstream checkout is preserved. Patch replay, twelve source blobs and seventeen
 synthetic graph guards passed locally; Cargo/Rust/MSVC are unavailable, so actual Windows build,
