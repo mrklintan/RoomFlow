@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RoomFlow.Core/RoomFlow.Core.csproj" />
+    <Project Path="src/RoomFlow.Application/RoomFlow.Application.csproj" />
+    <Project Path="src/RoomFlow.AirPlay/RoomFlow.AirPlay.csproj" />
+    <Project Path="src/RoomFlow.WindowsAudio/RoomFlow.WindowsAudio.csproj" />
+    <Project Path="src/RoomFlow.App/RoomFlow.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RoomFlow.Tests/RoomFlow.Tests.csproj" />
+  </Folder>
+</Solution>
