@@ -1,0 +1,57 @@
+name: MF-C01 compile-only buffered AAC research
+on:
+  push:
+    branches: [stage/p02-discovery-engine]
+    paths:
+      - '.github/workflows/mf-c01.yml'
+      - 'tools/engine-evaluation/mf-c01/**'
+      - 'tools/engine-evaluation/fdk-isolation/Assert-AlacGraph.ps1'
+      - 'tools/engine-evaluation/fdk-isolation/Test-AlacGraph.ps1'
+      - 'tools/engine-evaluation/OpenAir.Cargo.lock'
+      - 'tools/engine-evaluation/OpenAir.lock-provenance.json'
+      - 'tools/engine-evaluation/Verify-PinnedLock.ps1'
+      - '.gitattributes'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/stage/p02-discovery-engine'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [mf, aac, alac]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: roomflow
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Antoinenz/OpenAir
+          ref: f874469faf8228f4620abc3cfd3fecc19907bb0a
+          path: candidate
+          persist-credentials: false
+      - name: Preserve original ALAC graph guard fixtures
+        shell: pwsh
+        run: ./roomflow/tools/engine-evaluation/fdk-isolation/Test-AlacGraph.ps1 -EvidencePath ./alac-graph-checks
+      - name: Verify MF patch and derived-lock input guards
+        shell: pwsh
+        run: ./roomflow/tools/engine-evaluation/mf-c01/Test-MfInputs.ps1 -EvidencePath ./mf-input-checks
+      - name: Compile reviewed MF-C01 source only, never activate or execute it
+        shell: pwsh
+        run: ./roomflow/tools/engine-evaluation/mf-c01/Invoke-MfCompile.ps1 -CandidatePath ./candidate -EvidencePath ./evidence -Mode ${{ matrix.mode }}
+      - name: Retain receipts and logs only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mf-c01-${{ matrix.mode }}-${{ github.sha }}
+          path: |
+            evidence/
+            alac-graph-checks/graph-guard-tests.json
+            mf-graph-checks/mf-graph-guard-tests.json
+            mf-input-checks/mf-input-guard-tests.json
+          if-no-files-found: error
+          retention-days: 14

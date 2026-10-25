@@ -36,5 +36,6 @@ instead of the source's recommended SRP flow. No port or motor implementation is
 
 Before P03 hardware activity: committed-lock Windows result, acceptable license/adapter scope,
 fresh local target identity and explicit user readiness for pairing/listening. P03 acceptance still
-requires actual L/R playback and independent final review. Per the latest user instruction, pause all
-work after completed, independently final-approved P03 is merged to GitHub main; do not start P04.
+requires actual L/R playback and independent final review. The latest user stop instruction requires
+completed, independently final-approved P02 to be merged, then PAUSE BEFORE P03. No automatic
+resume tomorrow or hardware activity without explicit readiness; see [ADR 0007](../decisions/0007-pause-before-p03.md).

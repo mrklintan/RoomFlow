@@ -83,7 +83,9 @@ The shared buffered multiroom/offset path creates the FDK AAC encoder. The exist
 is not a wired client sender. Thus a supported flag/feature change cannot supply an FDK-free engine.
 The [license investigation](../development/P02-ENGINE-LICENSE-REVIEW.md#mandatory-fdk-and-existing-codec-paths)
 defines a bounded compile-only isolation probe, a separate protocol gap for ALAC/PCM, and the
-alternative of reviewing a replacement buffered AAC encoder. None has been implemented or selected.
+alternative of reviewing a replacement buffered AAC encoder. Original isolation controls now have
+bounded historical compile acceptance. The separate [MF-C01 prototype](../../tools/engine-evaluation/mf-c01/README.md)
+retains buffered source for new type checking; its actual build is pending and no production engine is selected.
 
 LIC-01 remains BLOCKED for incorporation/distribution: GPL-3.0-only/helper distribution terms,
 embedded FDK conditions and patent permissions, actual native notices and linked-output inventory
@@ -91,5 +93,5 @@ need a documented resolution. User decisions, if needed, concern distribution te
 choice of a concrete follow-up scope, routed through the conductor. User consent alone cannot grant
 third-party rights. No user requirement is waived. P02 motor acceptance and P03 entry remain open;
 the independent reviewer/conductor must explicitly assess these gates rather than treating a green
-build or a documented blocker as final stage acceptance. Pause after completed, independently
-final-approved P03 is merged to main; do not start P04.
+build or a documented blocker as final stage acceptance. Latest stop boundary: finish independently
+final-approved,merged P02, then pause BEFORE P03; no automatic tomorrow restart. See [ADR 0007](0007-pause-before-p03.md).

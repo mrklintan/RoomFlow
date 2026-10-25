@@ -10,6 +10,11 @@ Discoveryrevision 1.3, 2026-10-25: ingen nätverksskanning när minimerad; högs
 
 Language revision 1.4, 2026-10-25: English replaces Swedish in the product UI, diagnostics, code comments/identifiers and tests. Preserve receiver names exactly. Historical reports remain unchanged. See [ADR 0006](decisions/0006-english-product-language.md).
 
+Stop revision 1.5, 2026-10-25: complete independently final-approved,merged P02, then PAUSE BEFORE
+P03. No automatic restart on 2026-10-26; await explicit user readiness/resume. No pairing/audio/
+hardware tests tonight. This supersedes the older pause-after-P03 boundary; all gates remain.
+See [ADR 0007](decisions/0007-pause-before-p03.md).
+
 ## 1. Produkt och mål
 
 RoomFlow ska låta användaren skicka allt vanligt uppspelningsljud från Windows 11 x64 till en eller flera AirPlay 2-mottagare på lokalt nätverk. Användaren väljer mottagare med kryssrutor och reglerar volym individuellt och gemensamt. Befintliga HomePod-stereopar ska behålla sin vänster/högerfunktion. Under aktiv överföring ska laptopens egna högtalare vara tysta.

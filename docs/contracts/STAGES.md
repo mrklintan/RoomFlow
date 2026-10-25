@@ -6,6 +6,11 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 
 Bindande arbetsordning enligt [ADR 0004](../decisions/0004-local-review-before-publication.md): kodbyggaren implementerar/testar/committar lokalt och lämnar arbetsnotis till konduktören. Konduktören skickar till oberoende lokal granskning och förmedlar rättningar tills exakt källa är godkänd. Först därefter skriver kodbyggaren slutlig publiceringshandoff för samma fulla SHA; sedan publicerar konduktören kod och PR till GitHub. Kodbyggaren pushar inte och hanterar inga PR:er. Alla användarfrågor går via konduktören. CI och slutliga etappgater verifieras efter publicering före merge. Varje källändring efter granskning kräver samma lokala loop och ny slutlig handoff före uppdaterad publicering.
 
+Latest stop decision, 2026-10-25: finish P02 with independent final approval and merge, then pause
+before starting P03. No automatic resume on 2026-10-26, pairing, audio or hardware activity without
+new explicit readiness/resume through the conductor. Earlier pause-after-P03 text is superseded;
+P02/LIC-01 acceptance is unchanged. See [ADR 0007](../decisions/0007-pause-before-p03.md).
+
 ## P00 – produktionskontrakt och samordning
 
 - Ägare: konduktör för dokument, oberoende granskare för prövning.

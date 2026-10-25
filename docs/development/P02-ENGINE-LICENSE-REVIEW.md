@@ -126,12 +126,20 @@ through the conductor; no rights holder has been contacted and no purchase has b
 
 ## Current compile-only follow-up
 
-The bounded isolation patch and narrowly triggered two-mode Windows experiment are now prepared for source
-review in [compile-only research tooling](../../tools/engine-evaluation/fdk-isolation/README.md).
-The pristine upstream checkout is preserved. Patch replay, twelve source blobs and seventeen
-synthetic graph guards passed locally; Cargo/Rust/MSVC are unavailable, so actual Windows build,
-target graph and FDK-absence evidence remain PENDING. No candidate was executed or integrated.
-The earlier proposed probe is now a concrete patch, not a functioning engine or LIC-01 resolution.
+The original two-mode [isolation experiment](../../tools/engine-evaluation/fdk-isolation/README.md)
+has independent bounded compile-only acceptance on98dad781d50ff10d3ea88ce7ee51c6c0b3345955:
+[run40235143442](https://github.com/mrklintan/RoomFlow/actions/runs/40235143442) compiled ALAC
+without active FDK and default AAC with FDK, using the unchanged original lock. No candidate ran.
+It is a disabled CLI, not accepted sender functionality or LIC-01 resolution. That historical
+acceptance does not approve the new MF-C01 patch or its actual graph/native behavior.
+
+The separately assigned [MF-C01 compile-only backend](../../tools/engine-evaluation/mf-c01/README.md)
+retains real buffered/fanout source with an exclusive MF encoder and the original FDK256-kbit
+control, using documented MF160-kbit format and already locked windows0.54.0. Its new derived
+research lock adds one workspace edge, no registry versions. Source and binding receipts are
+prepared; actual compilation/activation/framing/priming remain PENDING/NOT_RUN. No OS DLL is
+redistributed. Native activation needs a separately accepted parent-hard-deadline helper contract.
+All five conditions of the accepted bounded proposal are mapped in the experiment README.
 
 ## Remaining acceptance gates
 
@@ -146,4 +154,5 @@ transport and obtain explicit readiness for pairing/listening. Real L/R, ten-min
 system-audio playback and repeated cleanup remain P03 hardware gates. Continuous 0–1000–0 ms
 delay, shared timing, multiroom and routing recovery retain their later stage gates. No native
 candidate execution, pairing, audible signal, capture or routing change occurred in this revision.
-Pause after completed, independently final-approved P03 is merged to main; do not start P04.
+Latest stop decision: finish independently final-approved,merged P02, then pause BEFORE P03.
+No automatic resume on2026-10-26; await explicit readiness/resume. See [ADR 0007](../decisions/0007-pause-before-p03.md).

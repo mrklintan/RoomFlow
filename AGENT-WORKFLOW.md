@@ -63,3 +63,11 @@ Denna rollfördelning följer användarens direkta korrigering 2026-10-25, dokum
 ## Product language — direct user decision, 2026-10-25
 
 Use English for all UI text, status/errors, tooltips, accessibility names, diagnostics, code identifiers/comments and tests. Earlier Swedish-UI requirements are superseded by [ADR 0006](docs/decisions/0006-english-product-language.md). Preserve user/network receiver names exactly and historical review/handoff quotations. Coordination with the user remains Swedish.
+
+## Latest stop boundary — direct user decision, 2026-10-25
+
+Finish the currently assigned P02 work through independent final acceptance and merge, then pause
+BEFORE P03. This supersedes the older pause-after-P03 boundary wherever it appears. Do not start
+P03 tonight, schedule a restart for tomorrow, or run pairing/audio/hardware tests. Resume P03 only
+after a new explicit user readiness/resume instruction through the conductor. P02/LIC-01 gates
+are not weakened by the pause. See [ADR 0007](docs/decisions/0007-pause-before-p03.md).

@@ -1,7 +1,11 @@
 # Compile-only OpenAir codec isolation
 
-Status: **PREPARED_FOR_REVIEW — ACTUAL_WINDOWS_BUILD_PENDING**. No FDK-absence pass, license
-clearance, production engine, stereo/multiroom/PCM sender or continuous live-delay support is claimed.
+Historical status: **BOUNDED_COMPILE_ONLY_PASS** for the unchanged ALAC/FDK experiment on
+RoomFlow98dad781d50ff10d3ea88ce7ee51c6c0b3345955, independently assessed2026-10-25T21:38:28Z.
+[Actual run40235143442](https://github.com/mrklintan/RoomFlow/actions/runs/40235143442) compiled
+both modes with immutable lock and no candidate execution. The ALAC graph/build inventory excludes
+FDK; default AAC actually builds it. This disabled CLI is not a working sender or license/motor/
+stereo/multiroom/live-delay acceptance. New MF-C01 source needs separate actual compile evidence.
 
 Upstream: OpenAir `f874469faf8228f4620abc3cfd3fecc19907bb0a`. The original pristine checkout and
 historical evidence are preserved. A new isolated local research checkout produced the patch;
@@ -40,7 +44,8 @@ The conductor's publication of the approved source starts
 [codec-isolation.yml](../../../.github/workflows/codec-isolation.yml) through a narrow push trigger:
 only stage/p02-discovery-engine, and only changes to this workflow, fdk-isolation/**, the exact
 OpenAir lock/provenance, Verify-PinnedLock.ps1 or root .gitattributes. Branch and path filters both
-have to match. Documentation-only/app/test changes do not start the experiment. A job-level ref
+have to match. Changes only to ordinary docs outside the research directory, app or tests do not start the
+experiment. This research README itself matches the directory glob and does trigger it. A job-level ref
 guard also restricts manual runs to this stage branch. There is no main/tag/PR/schedule trigger.
 workflow_dispatch is retained for future use, but it does not replace the push path.
 
@@ -51,7 +56,8 @@ GitHub's [workflow_dispatch default-branch discovery requirement](https://docs.g
 not a token/sandbox failure. The filtered push event uses the reviewed stage source; no bootstrap,
 cherry-pick or early merge onto main is required. GitHub documents the
 [combined branch/path filters](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore).
-Actual hosted triggering is still pending publication and must be verified by exact run head.
+The earlier exact-head push run above demonstrates hosted triggering for that revision. Each
+new published revision still needs its own actual run/head verification.
 
 The experiment still has two isolated windows-2025 jobs, ALAC-off and default-AAC positive control,
 with unchanged pinned checkout/upload actions and read-only repository permissions.
@@ -96,5 +102,9 @@ probe lacks the current buffered multiroom/offset path. A separately reviewed re
 behind the existing raw AAC-LC/44100-stereo/1024-frame seam remains another bounded research route;
 no replacement source, version or distribution permission is selected here. Do not fetch an
 unlocked substitute or weaken stereo, shared timing, no-reconnect or continuous delay requirements.
-Pairing/audio/routing are outside this experiment. Pause after completed, final-approved P03 is
-merged to main; do not start P04.
+Pairing/audio/routing are outside this experiment. Latest user decision: finish independently
+final-approved,merged P02, then PAUSE BEFORE P03. No automatic resume on2026-10-26; await explicit
+readiness/resume. [ADR 0007](../../../docs/decisions/0007-pause-before-p03.md) supersedes the old stop boundary.
+
+The separate [MF-C01 research experiment](../mf-c01/README.md) retains buffered AAC with an
+exclusive OS backend for type checking; original ALAC/FDK patches/guards here remain unchanged.
