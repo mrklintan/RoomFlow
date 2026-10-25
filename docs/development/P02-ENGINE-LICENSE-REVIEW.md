@@ -111,7 +111,7 @@ buffered functions and CLI/TUI call sites (including the RTP → codec edge), th
 explicit ALAC-only helper configuration. Preserve the upstream license and change notices.
 Verify a new locked Windows build, target/feature dependency tree and native output inventory
 contain no FDK; disabling AAC must fail explicitly if its buffered path is requested. A new
-pin/lock/review is required. This probe is not implemented here, supplies no multiroom/live-delay
+pin/lock/review is required. The concrete compile-only patch below is uncompiled and supplies no multiroom/live-delay
 solution, and does not make remaining GPL/native obligations disappear.
 
 | Follow-up route | Concrete work still needed | User decision, if it becomes actionable |
@@ -123,6 +123,15 @@ solution, and does not make remaining GPL/native obligations disappear.
 Technical source checks and documentation need no new user decision. There is no basis yet for
 a forced binary choice or a request to waive LIC-01. Any actual terms/cost/scope decision goes
 through the conductor; no rights holder has been contacted and no purchase has been made.
+
+## Current compile-only follow-up
+
+The bounded isolation patch and manual two-mode Windows experiment are now prepared for source
+review in [compile-only research tooling](../../tools/engine-evaluation/fdk-isolation/README.md).
+The pristine upstream checkout is preserved. Patch replay, twelve source blobs and seventeen
+synthetic graph guards passed locally; Cargo/Rust/MSVC are unavailable, so actual Windows build,
+target graph and FDK-absence evidence remain PENDING. No candidate was executed or integrated.
+The earlier proposed probe is now a concrete patch, not a functioning engine or LIC-01 resolution.
 
 ## Remaining acceptance gates
 

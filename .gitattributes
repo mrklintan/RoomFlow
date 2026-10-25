@@ -1,2 +1,4 @@
 # Preserve the reviewed CI artifact byte for byte, including its original line endings.
 /tools/engine-evaluation/OpenAir.Cargo.lock -text
+# Unified-diff blank context lines have one literal space; patched source is checked separately.
+/tools/engine-evaluation/fdk-isolation/OpenAir-alac.patch -text whitespace=-blank-at-eol

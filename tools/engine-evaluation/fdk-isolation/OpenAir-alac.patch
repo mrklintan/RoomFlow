@@ -1,0 +1,669 @@
+diff --git a/ROOMFLOW-RESEARCH-NOTICE.md b/ROOMFLOW-RESEARCH-NOTICE.md
+new file mode 100644
+index 0000000..ede0788
+--- /dev/null
++++ b/ROOMFLOW-RESEARCH-NOTICE.md
+@@ -0,0 +1,14 @@
++# RoomFlow codec-isolation research modification
++
++Changed 2026-10-25 from OpenAir f874469faf8228f4620abc3cfd3fecc19907bb0a.
++Original LICENSE and copyright notices are unchanged; modifications are GPL-3.0-only.
++This local fork and patch are compile-only research, not a RoomFlow runtime engine.
++Optional AAC gates cover codec, RTP, client, TUI and CLI with default AAC behavior preserved.
++Build package openair-cli with --no-default-features for the ALAC dependency probe.
++The CLI refuses all execution in that mode; client buffered APIs return explicit errors before I/O.
++The existing realtime ALAC library path is retained solely as compile input. Never run the binary.
++No stereo, multiroom, PCM sender, continuous delay, licensing clearance or distribution right is
++established by this patch. A fresh target/features/native-output audit and actual Windows build
++are required before any FDK-absence claim. Research does not change RoomFlow V1 requirements.
++Original AAC-dependent client unit tests remain compiled only with AAC enabled; they were not run
++or represented as ALAC-only tests. Default-feature build is a separate compatibility build gate.
+diff --git a/apps/cli/Cargo.toml b/apps/cli/Cargo.toml
+index 928c11c..babc880 100644
+--- a/apps/cli/Cargo.toml
++++ b/apps/cli/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-cli"
+ version.workspace = true
+@@ -10,14 +11,18 @@ name = "openair"
+ path = "src/main.rs"
+ 
+ [dependencies]
+-openair-client = { path = "../../crates/client" }
++openair-client = { path = "../../crates/client", default-features = false }
+ openair-discovery = { path = "../../crates/discovery" }
+ openair-rtsp = { path = "../../crates/rtsp" }
+ openair-core = { path = "../../crates/core" }
+ openair-capture = { path = "../../crates/capture" }
+-openair-tui = { path = "../../crates/tui" }
++openair-tui = { path = "../../crates/tui", default-features = false }
+ tokio.workspace = true
+ tracing.workspace = true
+ tracing-subscriber.workspace = true
+ anyhow.workspace = true
+ ctrlc.workspace = true
++
++[features]
++default = ["aac"]
++aac = ["openair-client/aac", "openair-tui/aac"]
+diff --git a/apps/cli/src/main.rs b/apps/cli/src/main.rs
+index c092a64..3407b04 100644
+--- a/apps/cli/src/main.rs
++++ b/apps/cli/src/main.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ use anyhow::Result;
+ use std::net::SocketAddr;
+ use std::sync::atomic::{AtomicBool, Ordering};
+@@ -1124,6 +1125,9 @@ fn start_handoff(
+ 
+ #[tokio::main]
+ async fn main() -> Result<()> {
++    if !cfg!(feature = "aac") {
++        anyhow::bail!("AAC/buffered CLI and TUI are disabled: this is a compile-only ALAC research build; do not execute it");
++    }
+     let raw_args: Vec<String> = std::env::args().skip(1).collect();
+ 
+     // Answered before anything else happens. `--help` should not open a log
+diff --git a/crates/audio-codec/Cargo.toml b/crates/audio-codec/Cargo.toml
+index 2025c35..177b0ed 100644
+--- a/crates/audio-codec/Cargo.toml
++++ b/crates/audio-codec/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-audio-codec"
+ version.workspace = true
+@@ -8,7 +9,11 @@ license.workspace = true
+ [dependencies]
+ openair-core = { path = "../core" }
+ thiserror.workspace = true
+-fdk-aac.workspace = true
++fdk-aac = { workspace = true, optional = true }
+ 
+ [build-dependencies]
+ # cc will be added here when we vendor FDK-AAC / ALAC C sources
++
++[features]
++default = ["aac"]
++aac = ["dep:fdk-aac"]
+diff --git a/crates/audio-codec/src/lib.rs b/crates/audio-codec/src/lib.rs
+index d66344a..b3ac2e2 100644
+--- a/crates/audio-codec/src/lib.rs
++++ b/crates/audio-codec/src/lib.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! Audio codecs for AirPlay streams.
+ //!
+ //! Step 4: minimal ALAC encoder producing *uncompressed* ("verbatim") frames —
+@@ -83,12 +84,14 @@ pub fn alac_encode_verbatim(samples: &[i16]) -> Vec<u8> {
+ }
+ 
+ /// Samples per AAC-LC frame at 44100 Hz (buffered AirPlay 2 streams, PT=103).
++#[cfg(feature = "aac")]
+ pub const AAC_FRAMES_PER_PACKET: usize = 1024;
+ 
+ /// Error wrapper around `fdk_aac::enc::EncoderError` (not `Clone`/`PartialEq`,
+ /// so we can't derive much — just carry the message through).
+ #[derive(Debug, thiserror::Error)]
+ #[error("AAC encoder error: {0}")]
++#[cfg(feature = "aac")]
+ pub struct AacEncoderError(String);
+ 
+ /// Raw AAC-LC encoder for buffered AirPlay 2 streams (stream type 103).
+@@ -99,10 +102,12 @@ pub struct AacEncoderError(String);
+ /// empty `Vec` while it fills its lookahead buffer; callers should skip empty
+ /// outputs and not advance `rtptime` for them. Each non-empty output
+ /// corresponds to exactly one 1024-sample (per channel) input block.
++#[cfg(feature = "aac")]
+ pub struct AacEncoder {
+     inner: fdk_aac::enc::Encoder,
+ }
+ 
++#[cfg(feature = "aac")]
+ impl AacEncoder {
+     pub fn new() -> Result<Self, AacEncoderError> {
+         let inner = fdk_aac::enc::Encoder::new(fdk_aac::enc::EncoderParams {
+@@ -201,6 +206,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(feature = "aac")]
+     fn aac_encoder_smoke_test() {
+         let mut enc = AacEncoder::new().expect("encoder construction");
+         let mut non_empty_count = 0;
+diff --git a/crates/audio-rtp/Cargo.toml b/crates/audio-rtp/Cargo.toml
+index 5b06a40..7c442b5 100644
+--- a/crates/audio-rtp/Cargo.toml
++++ b/crates/audio-rtp/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-audio-rtp"
+ version.workspace = true
+@@ -8,8 +9,12 @@ license.workspace = true
+ [dependencies]
+ openair-core = { path = "../core" }
+ openair-crypto = { path = "../crypto" }
+-openair-audio-codec = { path = "../audio-codec" }
++openair-audio-codec = { path = "../audio-codec", default-features = false }
+ openair-timing = { path = "../timing" }
+ chacha20poly1305.workspace = true
+ thiserror.workspace = true
+ tracing.workspace = true
++
++[features]
++default = ["aac"]
++aac = ["openair-audio-codec/aac"]
+diff --git a/crates/audio-rtp/src/lib.rs b/crates/audio-rtp/src/lib.rs
+index 8653ce6..4d84e25 100644
+--- a/crates/audio-rtp/src/lib.rs
++++ b/crates/audio-rtp/src/lib.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! RTP packetization + AEAD for AirPlay 2 realtime audio (PT=96), the control
+ //! channel (sync packets, retransmit replies) and packet backlog.
+ //!
+@@ -93,6 +94,7 @@ pub fn build_audio_packet(
+ 
+ /// SSRC for buffered AAC/44100/2 streams (type 103) — shairport-sync's
+ /// `AAC_44100_F24_2`.
++#[cfg(feature = "aac")]
+ pub const AAC_44100_F24_2_SSRC: u32 = 0x1600_0000;
+ 
+ /// Build one encrypted buffered-audio TCP block (stream type 103, AAC-LC).
+@@ -109,6 +111,7 @@ pub const AAC_44100_F24_2_SSRC: u32 = 0x1600_0000;
+ /// ```
+ /// `payload` is one raw AAC-LC frame (no ADTS header — the receiver adds
+ /// it). AAD is the 8 bytes `rtptime || ssrc` (block bytes [4..12]).
++#[cfg(feature = "aac")]
+ pub fn build_buffered_audio_block(
+     cipher: &mut AudioCipher,
+     seq: u32,
+@@ -643,6 +646,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(feature = "aac")]
+     fn buffered_audio_block_layout_and_decrypts() {
+         let shk = [5u8; 32];
+         let mut cipher = AudioCipher::new(&shk);
+diff --git a/crates/client/Cargo.toml b/crates/client/Cargo.toml
+index 4c5f6c5..63f4105 100644
+--- a/crates/client/Cargo.toml
++++ b/crates/client/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-client"
+ version.workspace = true
+@@ -11,8 +12,8 @@ openair-discovery = { path = "../discovery" }
+ openair-pairing = { path = "../pairing" }
+ openair-rtsp = { path = "../rtsp" }
+ openair-crypto = { path = "../crypto" }
+-openair-audio-codec = { path = "../audio-codec" }
+-openair-audio-rtp = { path = "../audio-rtp" }
++openair-audio-codec = { path = "../audio-codec", default-features = false }
++openair-audio-rtp = { path = "../audio-rtp", default-features = false }
+ openair-timing = { path = "../timing" }
+ openair-capture = { path = "../capture" }
+ serde.workspace = true
+@@ -24,3 +25,7 @@ async-trait.workspace = true
+ hound.workspace = true
+ plist.workspace = true
+ rubato = "5"
++
++[features]
++default = ["aac"]
++aac = ["openair-audio-codec/aac", "openair-audio-rtp/aac"]
+diff --git a/crates/client/src/aac_disabled.rs b/crates/client/src/aac_disabled.rs
+new file mode 100644
+index 0000000..8a71904
+--- /dev/null
++++ b/crates/client/src/aac_disabled.rs
+@@ -0,0 +1,20 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// RoomFlow research modification, 2026-10-25. No receiver/source work in disabled APIs.
++use super::*;
++
++pub const AAC_DISABLED: &str = "AAC/buffered audio is disabled in this ALAC-only compile research build";
++
++#[allow(unused_variables)]
++pub fn stream_audio_buffered(addr: SocketAddr, device_id: &str, source: &mut dyn AudioSource, volume_db: Option<f32>) -> Result<(), Box<dyn std::error::Error>> {
++    Err(AAC_DISABLED.into())
++}
++
++#[allow(unused_variables)]
++pub fn stream_audio_buffered_with_latency(addr: SocketAddr, device_id: &str, source: &mut dyn AudioSource, volume_db: Option<f32>, latency_ms: u64) -> Result<(), Box<dyn std::error::Error>> {
++    Err(AAC_DISABLED.into())
++}
++
++#[allow(unused_variables)]
++pub fn stream_audio_buffered_multi(targets: &[GroupTarget], source: &mut dyn AudioSource, volume_db: Option<f32>, latency_ms: u64, volume_rx: Option<std::sync::mpsc::Receiver<f32>>, metadata_rx: Option<std::sync::mpsc::Receiver<NowPlaying>>, stats: Option<Arc<StreamStats>>) -> Result<(), Box<dyn std::error::Error>> {
++    Err(AAC_DISABLED.into())
++}
+diff --git a/crates/client/src/lib.rs b/crates/client/src/lib.rs
+index 33332e1..f41fc83 100644
+--- a/crates/client/src/lib.rs
++++ b/crates/client/src/lib.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! High-level streaming API. Step 4 (with PTP pulled forward from Step 6):
+ //! single-device realtime ALAC streaming.
+ //!
+@@ -10,13 +11,12 @@ use std::sync::atomic::Ordering;
+ use std::sync::Arc;
+ use std::time::{Duration, Instant};
+ 
+-use openair_audio_codec::{
+-    alac_encode_verbatim, AacEncoder, AAC_FRAMES_PER_PACKET, FRAMES_PER_PACKET,
+-};
+-use openair_audio_rtp::{
+-    build_audio_packet, build_buffered_audio_block, AudioCipher, ControlChannel, SyncState,
+-    AAC_44100_F24_2_SSRC,
+-};
++use openair_audio_codec::{alac_encode_verbatim, FRAMES_PER_PACKET};
++#[cfg(feature = "aac")]
++use openair_audio_codec::{AacEncoder, AAC_FRAMES_PER_PACKET};
++use openair_audio_rtp::{build_audio_packet, AudioCipher, ControlChannel, SyncState};
++#[cfg(feature = "aac")]
++use openair_audio_rtp::{build_buffered_audio_block, AAC_44100_F24_2_SSRC};
+ use openair_core::metadata::NowPlaying;
+ use openair_core::types::Features;
+ use openair_rtsp::{StreamFormat, StreamSession, TimingConfig};
+@@ -529,6 +529,7 @@ pub fn stream_audio(
+ /// Lead window (in samples) the buffered send loop tries to keep queued
+ /// ahead of wall-clock playback: while `frames_sent - elapsed_frames` is at
+ /// or above this, we sleep briefly instead of encoding/sending more.
++#[cfg(feature = "aac")]
+ const BUFFERED_LEAD_SAMPLES: i64 = 88_200; // 2s @ 44100 Hz
+ 
+ /// The send-ahead window for a given anchor latency, in samples.
+@@ -541,6 +542,7 @@ const BUFFERED_LEAD_SAMPLES: i64 = 88_200; // 2s @ 44100 Hz
+ /// A little beyond the latency itself, so the loop is not gated at exactly the
+ /// depth it is trying to hold — otherwise it spends every window on the
+ /// boundary, alternately sleeping and sending.
++#[cfg(feature = "aac")]
+ fn lead_samples_for(latency_ms: u64) -> i64 {
+     let frames = (latency_ms as i64 * SAMPLE_RATE as i64) / 1000;
+     (frames + frames / 10).max(BUFFERED_LEAD_SAMPLES / 4)
+@@ -550,15 +552,18 @@ fn lead_samples_for(latency_ms: u64) -> i64 {
+ /// buffering) — the realtime pipeline's ~2 s is fixed by protocol constants,
+ /// but the buffered anchor is the sender's choice. 500 ms matches Apple's
+ /// typical buffered latency and is comfortable on a LAN.
++#[cfg(feature = "aac")]
+ const BUFFERED_ANCHOR_LEAD_MS_DEFAULT: u64 = 500;
+ 
+ /// Peak |sample| below which a packet counts as silence, for live-capture
+ /// pause detection (~ -54 dBFS). Real system playback sits far above this;
+ /// a paused source is exact zeros (WASAPI loopback stops delivering, so the
+ /// capture source pads zeros).
++#[cfg(feature = "aac")]
+ const SILENCE_PEAK: u16 = 64;
+ /// How long a live source must stay silent before the AirPlay stream is
+ /// paused (`rate=0`). Auto-resumes (re-anchor) the instant audio returns.
++#[cfg(feature = "aac")]
+ const PAUSE_AFTER_SILENCE: Duration = Duration::from_secs(30);
+ 
+ /// Why this is measured in tens of seconds rather than hundreds of
+@@ -575,6 +580,7 @@ const PAUSE_AFTER_SILENCE: Duration = Duration::from_secs(30);
+ /// music in three rooms and re-anchoring on the way back. The cost of being
+ /// slow to notice a real stop is that receivers hold a silent stream a little
+ /// longer. The cost of being quick is breaking playback every few minutes.
++#[cfg(feature = "aac")]
+ const _: () = assert!(
+     PAUSE_AFTER_SILENCE.as_secs() >= 10,
+     "a threshold short enough to catch a track gap breaks playback every song"
+@@ -583,10 +589,12 @@ const _: () = assert!(
+ /// How many times a dropped receiver is re-established (re-pair → SETUP →
+ /// RECORD → re-anchor) before it is given up on. Only live (capture)
+ /// streams reconnect — a finite tone/file just loses the receiver.
++#[cfg(feature = "aac")]
+ const MAX_RECONNECT_ATTEMPTS: u32 = 3;
+ /// Base backoff between reconnect attempts; attempt N waits N × this so a
+ /// receiver that's briefly off (TV asleep, Wi-Fi blip) is retried soon while
+ /// a truly gone one isn't hammered.
++#[cfg(feature = "aac")]
+ const RECONNECT_BACKOFF: Duration = Duration::from_secs(2);
+ 
+ /// Auto-latency: if the newest queued frame's play-deadline stays within this
+@@ -594,33 +602,41 @@ const RECONNECT_BACKOFF: Duration = Duration::from_secs(2);
+ /// shallow (the network/receiver can't keep up) and the latency is stepped up.
+ /// For a live capture the receiver's jitter buffer is ≈ the anchor latency, so
+ /// a deeper anchor = more headroom.
++#[cfg(feature = "aac")]
+ const UNDERRUN_LEAD_FLOOR: Duration = Duration::from_millis(120);
+ /// How much to raise the anchor latency each time underrun risk is detected.
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_STEP_MS: u64 = 250;
+ 
+ /// Lowest latency a manual change may request. Mirrors the TUI's
+ /// `LATENCY_MIN_MS`; duplicated rather than imported because `client` must not
+ /// depend on `tui`. Below this the anchor sits inside one packet of audio and
+ /// the stream cannot stay ahead of itself.
++#[cfg(feature = "aac")]
+ const LATENCY_FLOOR_MS: u64 = 100;
+ /// Ceiling for auto-raised latency (a bump-only heuristic never lowers it).
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_MAX_MS: u64 = 4000;
+ /// Evaluation window: the minimum lead seen over this span is what's compared
+ /// against the floor, so a single transient dip can't ratchet latency up.
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_WINDOW: Duration = Duration::from_millis(1000);
+ /// Wait this long after a bump before considering another, so the deeper
+ /// buffer has time to fill and stabilise before we judge it again.
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_COOLDOWN: Duration = Duration::from_secs(5);
+ 
+ /// How often the buffer headroom is written at INFO. Every window would be
+ /// 3600 lines an hour on top of an already large log; every 30 s is enough to
+ /// see a slow decay while staying readable.
++#[cfg(feature = "aac")]
+ const LEAD_LOG_INTERVAL: Duration = Duration::from_secs(30);
+ 
+ /// How often the current track is re-stated to receivers. The first send goes
+ /// out before any audio has, and a receiver may ignore metadata for a stream it
+ /// has not begun rendering; re-sending is ~90 bytes and keeps a late-joining or
+ /// slow-to-start receiver's screen correct.
++#[cfg(feature = "aac")]
+ const METADATA_RESEND_INTERVAL: Duration = Duration::from_secs(10);
+ 
+ /// Stream audio pulled from `source` to `addr` using AirPlay 2's BUFFERED
+@@ -636,6 +652,7 @@ const METADATA_RESEND_INTERVAL: Duration = Duration::from_secs(10);
+ /// The anchor is set once via RTSP (not the control-channel type-215 packets
+ /// realtime uses), so `ControlChannel`'s PTP anchor loop is not spawned here
+ /// — the control port is bound but left idle (SETUP still requires one).
++#[cfg(feature = "aac")]
+ pub fn stream_audio_buffered(
+     addr: SocketAddr,
+     device_id: &str,
+@@ -654,6 +671,7 @@ pub fn stream_audio_buffered(
+ /// [`stream_audio_buffered`] with an explicit anchor lead (end-to-end
+ /// latency) in milliseconds. Values below ~300 ms risk underruns while the
+ /// receiver's clock estimate is still converging.
++#[cfg(feature = "aac")]
+ pub fn stream_audio_buffered_with_latency(
+     addr: SocketAddr,
+     device_id: &str,
+@@ -688,6 +706,7 @@ pub struct GroupTarget {
+ }
+ 
+ /// One receiver's live state inside a (possibly multi-room) buffered stream.
++#[cfg(feature = "aac")]
+ struct BufferedReceiver {
+     name: String,
+     /// Where to reconnect if this receiver drops (live streams only).
+@@ -719,6 +738,7 @@ struct BufferedReceiver {
+ /// SETUP, event channel + SETPEERS done, and the TCP data connection open —
+ /// but NOT yet RECORD'd or anchored (the main loop does those with the live
+ /// anchor baseline so the rejoining receiver lands in sync with the group).
++#[cfg(feature = "aac")]
+ struct PreparedReceiver {
+     name: String,
+     addr: SocketAddr,
+@@ -737,6 +757,7 @@ struct PreparedReceiver {
+ 
+ /// An in-flight reconnect: the background thread sends `Ok(prepared)` on the
+ /// first successful attempt or `Err(())` once it gives up.
++#[cfg(feature = "aac")]
+ struct ReconnectHandle {
+     name: String,
+     trim_db: f32,
+@@ -751,6 +772,7 @@ struct ReconnectHandle {
+ /// Do the slow part of establishing a receiver (pair → SETUP → event →
+ /// SETPEERS → TCP connect to dataPort). Shared by fresh setup and reconnect.
+ /// Returns everything the caller needs to RECORD + anchor + start the writer.
++#[cfg(feature = "aac")]
+ fn prepare_receiver(
+     target_addr: SocketAddr,
+     device_id: &str,
+@@ -793,6 +815,7 @@ fn prepare_receiver(
+ /// first success (or final failure) back to the main loop. Runs off the audio
+ /// thread so healthy receivers keep playing uninterrupted during the
+ /// seconds-long re-pair/SETUP.
++#[cfg(feature = "aac")]
+ fn spawn_reconnect(
+     addr: SocketAddr,
+     device_id: String,
+@@ -832,6 +855,7 @@ fn spawn_reconnect(
+ /// Spawn the per-receiver TCP writer thread: it drains its bounded queue and
+ /// writes each encrypted block to `stream`, exiting (which the main loop sees
+ /// as a drop) on the first write error.
++#[cfg(feature = "aac")]
+ fn spawn_writer(
+     mut stream: TcpStream,
+     name: String,
+@@ -858,6 +882,7 @@ fn spawn_writer(
+ /// lands in sync with whoever's still playing), match volume/pause state, and
+ /// start its writer. Returns `None` if RECORD or the anchor fails.
+ #[allow(clippy::too_many_arguments)]
++#[cfg(feature = "aac")]
+ fn finish_reconnect(
+     ptp: &PtpMaster,
+     prep: PreparedReceiver,
+@@ -913,6 +938,7 @@ fn finish_reconnect(
+ /// Remove dropped receivers from `group`; for live streams schedule a
+ /// background reconnect for each so a receiver that briefly disappears (TV
+ /// asleep, Wi-Fi blip) rejoins automatically.
++#[cfg(feature = "aac")]
+ fn reap_dead(
+     group: &mut Vec<BufferedReceiver>,
+     handles: &mut Vec<ReconnectHandle>,
+@@ -948,6 +974,7 @@ fn reap_dead(
+     }
+ }
+ 
++#[cfg(feature = "aac")]
+ impl BufferedReceiver {
+     /// Queue an encrypted block, waiting up to ~1 s if the receiver's TCP
+     /// window is momentarily stalled. A receiver that stays stalled (or
+@@ -1016,6 +1043,7 @@ impl BufferedReceiver {
+ /// Raising the latency and recovering the lead are two different things.
+ /// Raising buys margin for *next* time; re-anchoring is what fixes *this*
+ /// time. Only the first has a ceiling.
++#[cfg(feature = "aac")]
+ fn underrun_response(min_lead_ns: i64, current_latency: u64, cooldown_ok: bool) -> Option<u64> {
+     if min_lead_ns >= UNDERRUN_LEAD_FLOOR.as_nanos() as i64 || !cooldown_ok {
+         return None;
+@@ -1057,6 +1085,7 @@ fn underrun_response(min_lead_ns: i64, current_latency: u64, cooldown_ok: bool)
+ ///
+ /// A receiver that cannot be re-anchored is marked dead; the caller is expected
+ /// to `reap_dead` afterwards.
++#[cfg(feature = "aac")]
+ fn re_anchor_group(
+     ptp: &PtpMaster,
+     group: &mut [BufferedReceiver],
+@@ -1076,6 +1105,7 @@ fn re_anchor_group(
+     t_local
+ }
+ 
++#[cfg(feature = "aac")]
+ fn anchor_receiver(
+     ptp: &PtpMaster,
+     r: &mut BufferedReceiver,
+@@ -1101,6 +1131,7 @@ fn anchor_receiver(
+ /// Our-clock instant (ns) at which stream position `rtptime` is scheduled to
+ /// play, per the current group anchor line `(anchor_rtptime → anchor_t_local)`.
+ /// Used by auto-latency to measure how much buffer headroom is left.
++#[cfg(feature = "aac")]
+ fn play_deadline_ns(anchor_t_local: u64, anchor_rtptime: u32, rtptime: u32) -> u64 {
+     let dframes = u64::from(rtptime.wrapping_sub(anchor_rtptime));
+     anchor_t_local + dframes * 1_000_000_000 / SAMPLE_RATE as u64
+@@ -1110,6 +1141,7 @@ fn play_deadline_ns(anchor_t_local: u64, anchor_rtptime: u32, rtptime: u32) -> u
+ /// recent dBFS value (last-wins) or `None` if the channel was empty. Coalescing
+ /// to the newest avoids a backlog of stale `set_volume` calls if the user
+ /// sweeps the slider faster than the loop iterates.
++#[cfg(feature = "aac")]
+ fn drain_latest_volume(rx: &std::sync::mpsc::Receiver<f32>) -> Option<f32> {
+     let mut latest = None;
+     while let Ok(db) = rx.try_recv() {
+@@ -1121,6 +1153,7 @@ fn drain_latest_volume(rx: &std::sync::mpsc::Receiver<f32>) -> Option<f32> {
+ /// Drain all pending now-playing updates, returning only the most recent.
+ /// Track changes are rare, but coalescing keeps a burst from queueing several
+ /// round-trips on the RTSP control channel.
++#[cfg(feature = "aac")]
+ fn drain_latest_metadata(rx: &std::sync::mpsc::Receiver<NowPlaying>) -> Option<NowPlaying> {
+     let mut latest = None;
+     while let Ok(v) = rx.try_recv() {
+@@ -1137,6 +1170,7 @@ fn drain_latest_metadata(rx: &std::sync::mpsc::Receiver<NowPlaying>) -> Option<N
+ /// between the two is three orders of magnitude, and it should be impossible
+ /// to pick the wrong one by accident.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[cfg(feature = "aac")]
+ enum Artwork {
+     Include,
+     Skip,
+@@ -1153,10 +1187,12 @@ enum Artwork {
+ /// getting it wrong is not a wrong picture, it is megabytes of control-channel
+ /// traffic competing with the audio deadlines.
+ #[derive(Debug, Default)]
++#[cfg(feature = "aac")]
+ struct ArtworkSchedule {
+     resent: bool,
+ }
+ 
++#[cfg(feature = "aac")]
+ impl ArtworkSchedule {
+     /// A new track: send the art, and arm one restatement.
+     fn track_changed(&mut self) -> Artwork {
+@@ -1187,6 +1223,7 @@ impl ArtworkSchedule {
+ 
+ /// What the metadata tick should do this time round the loop.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[cfg(feature = "aac")]
+ enum MetadataPush {
+     /// Send nothing.
+     None,
+@@ -1202,6 +1239,7 @@ enum MetadataPush {
+ /// are all about metadata being switched off and back on, which is exactly
+ /// where an in-loop version went wrong and where an in-loop test could not
+ /// reach.
++#[cfg(feature = "aac")]
+ fn plan_metadata(
+     enabled: bool,
+     new_track: bool,
+@@ -1233,6 +1271,7 @@ fn plan_metadata(
+ /// Failures are logged and swallowed: a receiver that rejects metadata (or
+ /// artwork specifically — Shairport may not accept images) must keep playing
+ /// audio. The screen is never worth the stream.
++#[cfg(feature = "aac")]
+ fn send_metadata(r: &mut BufferedReceiver, np: &NowPlaying, rtptime: u32, artwork: Artwork) {
+     let dmap = openair_rtsp::dmap::encode_now_playing(&np.title, &np.artist, &np.album);
+     // Log the exact bundle: the receiver answers 200 OK even when it declines to
+@@ -1267,6 +1306,7 @@ fn send_metadata(r: &mut BufferedReceiver, np: &NowPlaying, rtptime: u32, artwor
+ /// Failure is logged and swallowed — a receiver that rejects a volume change
+ /// must keep playing. Being at the wrong level is a nuisance; going silent is a
+ /// bug.
++#[cfg(feature = "aac")]
+ fn apply_volume(r: &mut BufferedReceiver, master_db: Option<f32>) {
+     let Some(master) = master_db else { return };
+     // -144 is the AirPlay "muted" sentinel; clamping to it means a deep trim
+@@ -1283,6 +1323,7 @@ fn apply_volume(r: &mut BufferedReceiver, master_db: Option<f32>) {
+ /// failure, drop the receiver if it is unrecoverable, never take the stream
+ /// down. A UI control that misfires must not cost the user their audio.
+ #[allow(clippy::too_many_arguments)]
++#[cfg(feature = "aac")]
+ fn apply_command(
+     cmd: stats::StreamCommand,
+     group: &mut Vec<BufferedReceiver>,
+@@ -1370,6 +1411,7 @@ fn apply_command(
+ /// Snapshot the group for an observer: the receivers currently streaming, plus
+ /// one entry per reconnect still in flight so a dropped receiver stays visible
+ /// rather than vanishing from the list while it recovers.
++#[cfg(feature = "aac")]
+ fn receiver_stats(
+     group: &[BufferedReceiver],
+     handles: &[ReconnectHandle],
+@@ -1434,6 +1476,7 @@ fn receiver_stats(
+ 
+ /// Send the periodic `/feedback` keepalive to every live receiver every ~2 s
+ /// (also keeps a paused stream's session from timing out).
++#[cfg(feature = "aac")]
+ fn service_feedback(group: &mut [BufferedReceiver], last: &mut Instant) {
+     if last.elapsed() >= Duration::from_secs(2) {
+         for r in group.iter_mut() {
+@@ -1466,6 +1509,7 @@ fn service_feedback(group: &mut [BufferedReceiver], last: &mut Instant) {
+ /// If `volume_rx` is `Some` (the `--handoff` feature), mirrored-volume updates
+ /// (dBFS) drained from it each loop iteration are applied to every receiver,
+ /// overriding the initial `volume_db` seed from the first update onward.
++#[cfg(feature = "aac")]
+ pub fn stream_audio_buffered_multi(
+     targets: &[GroupTarget],
+     source: &mut dyn AudioSource,
+@@ -2114,7 +2158,7 @@ fn rand_seq() -> u16 {
+         & 0xFFFF) as u16
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, feature = "aac"))]
+ mod tests {
+     use super::*;
+ 
+@@ -2625,3 +2669,8 @@ mod tests {
+         assert!(lead_samples_for(100) > 0);
+     }
+ }
++
++#[cfg(not(feature = "aac"))]
++mod aac_disabled;
++#[cfg(not(feature = "aac"))]
++pub use aac_disabled::{stream_audio_buffered, stream_audio_buffered_with_latency, stream_audio_buffered_multi};
+diff --git a/crates/tui/Cargo.toml b/crates/tui/Cargo.toml
+index fc068c9..670481d 100644
+--- a/crates/tui/Cargo.toml
++++ b/crates/tui/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-tui"
+ version.workspace = true
+@@ -6,7 +7,7 @@ authors.workspace = true
+ license.workspace = true
+ 
+ [dependencies]
+-openair-client = { path = "../client" }
++openair-client = { path = "../client", default-features = false }
+ openair-discovery = { path = "../discovery" }
+ openair-core = { path = "../core" }
+ ratatui.workspace = true
+@@ -15,3 +16,7 @@ tracing.workspace = true
+ tracing-subscriber.workspace = true
+ serde = { workspace = true }
+ serde_json.workspace = true
++
++[features]
++default = ["aac"]
++aac = ["openair-client/aac"]
+diff --git a/crates/tui/src/app.rs b/crates/tui/src/app.rs
+index 4a634dc..6385642 100644
+--- a/crates/tui/src/app.rs
++++ b/crates/tui/src/app.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! The application shell: one terminal session, one event loop, many screens.
+ //!
+ //! Before this existed the TUI was two islands with the command line in
+@@ -1003,6 +1004,10 @@ impl<'a> App<'a> {
+ 
+     /// Start the run: pair anything that needs it first, then connect.
+     fn begin(&mut self, targets: Vec<GroupTarget>, needs_pairing: Vec<PendingPair>) {
++        if !cfg!(feature = "aac") {
++            tracing::error!("AAC/buffered TUI launch is disabled in this compile-only ALAC research build");
++            return;
++        }
+         if needs_pairing.is_empty() {
+             self.start_stream(targets);
+             return;
+@@ -1015,6 +1020,10 @@ impl<'a> App<'a> {
+     }
+ 
+     fn start_stream(&mut self, targets: Vec<GroupTarget>) {
++        if !cfg!(feature = "aac") {
++            tracing::error!("AAC/buffered TUI launch is disabled in this compile-only ALAC research build");
++            return;
++        }
+         let stats = StreamStats::new(self.settings.latency_ms);
+         let stop = Arc::new(AtomicBool::new(false));
+         let device_ids: HashMap<SocketAddr, String> = targets

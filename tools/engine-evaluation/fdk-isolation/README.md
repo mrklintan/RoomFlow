@@ -1,0 +1,85 @@
+# Compile-only OpenAir codec isolation
+
+Status: **PREPARED_FOR_REVIEW — ACTUAL_WINDOWS_BUILD_PENDING**. No FDK-absence pass, license
+clearance, production engine, stereo/multiroom/PCM sender or continuous live-delay support is claimed.
+
+Upstream: OpenAir `f874469faf8228f4620abc3cfd3fecc19907bb0a`. The original pristine checkout and
+historical evidence are preserved. A new isolated local research checkout produced the patch;
+its local commit is recorded in [research-manifest.json](research-manifest.json), not published
+or used as a remotely fetchable source. CI fetches only the original exact upstream commit,
+verifies the patch SHA-256, applies it and verifies all twelve normalized Git blobs plus the
+unchanged upstream LICENSE. The root attributes disable patch text conversion.
+
+## What the patch changes
+
+- Adds optional AAC features through codec → RTP/client → TUI → CLI; default AAC remains enabled.
+  All internal path edges use default-features=false and explicit feature propagation.
+- Makes fdk-aac optional; gates its encoder/types, buffered transport/helpers and AAC-only tests.
+  The original client test module is compiled with AAC only; no ALAC-only runtime tests are claimed.
+- Retains the existing realtime ALAC library function as compile input. The no-default-features
+  CLI exits with an explicit error before logging, capture, discovery or pairing. Buffered client
+  API stubs return an error without reading the source or opening connections. TUI start paths
+  log an explicit disabled error before pairing/launch. No executable is run in this experiment.
+- Preserves upstream license/copyright notices and adds dated GPL-3.0-only research-change notices.
+  This patch is research tooling outside the app build, not engine incorporation or redistribution clearance.
+
+The compile target is package openair-cli with --no-default-features. It deliberately cannot be
+used as a working audio CLI. The existing realtime library API has not been executed or accepted.
+
+## Local evidence and concrete blocker
+
+On the development Windows machine, cargo/rustc/rustup/cl were unavailable on PATH; the standard
+Cargo location was absent and vswhere found no instance with the MSVC x86/x64 tools component.
+No SDK/native tool was installed. Local evidence covers patch replay on a second fresh exact-pin
+checkout, all twelve normalized blobs, unchanged LICENSE, whitespace, TOML/feature propagation
+analysis and seventeen synthetic graph/inventory guard cases. It is not Cargo resolution or compilation.
+
+## Manual CI experiment, after source review and final handoff
+
+The conductor alone may dispatch
+[codec-isolation.yml](../../../.github/workflows/codec-isolation.yml) on the approved RoomFlow
+branch. It is workflow_dispatch only: two isolated windows-2025 jobs, ALAC-off and default-AAC
+positive control, with pinned checkout/upload actions and read-only repository permissions.
+They use the existing audited OpenAir lock/provenance and official Rust1.99.1 with runner MSVC.
+Compilation executes ordinary build scripts/procedural macros; it never starts the candidate program.
+
+Invoke-AlacProbe applies the checked patch before installing the pinned official CI toolchain.
+It requires a fresh target directory and a new evidence directory, then captures:
+
+1. Locked metadata filtered to x86_64-pc-windows-msvc, plus cargo tree -e normal,build for the selected
+   package and feature mode. The ALAC check traverses active resolve edges from openair-cli, checks
+   required workspace inputs and rejects reachable FDK/AAC features. An unused optional package in
+   the full lock is not treated as an active dependency.
+2. Actual locked release compilation, exit code and log. No successful result is written if
+   compilation fails or the lock changes. ALAC logs must show release completion and no FDK;
+   the default-feature positive control must actually compile fdk-aac-sys.
+3. Hash/size/path inventory of fresh executable/library/compiler outputs and build-script output
+   files; dumpbin /DEPENDENTS reads the produced PE without executing it. Missing selected binary,
+   FDK paths or graph inconsistencies fail. PE imports alone do not establish absence of static code.
+4. result.json only after all checks pass, with exact upstream/patch/toolchain, mode, build exit,
+   unchanged lock and binaryExecuted=false. Artifacts contain logs/JSON/text/lock only; built programs,
+   private LAN data and music are excluded. A failed workflow is a failed/incomplete experiment.
+
+The graph validator has seventeen file-only positive/negative fixtures, including reachable FDK,
+wrong target, active AAC, missing/dangling graph, FDK output, stale target and bad binary inventory.
+These fixtures do not execute Cargo or candidate binaries. They run in each CI job before the probe.
+
+Cargo documents [filtered metadata](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html)
+and [target/normal-build trees](https://doc.rust-lang.org/cargo/commands/cargo-tree.html). Their
+outputs are complementary to actual compilation, not an exact linked-binary SBOM or legal audit.
+
+## Next interpretation
+
+Both jobs passing would support only this pinned compile-time separation and default-feature
+compatibility. It would not select a motor or close LIC-01: the GPL/helper model, remaining native
+notices/rights and an actual stereo/adapter path still need resolution. Any code/lock repair repeats
+independent exact-source review and a subsequent final handoff before conductor publication.
+
+If the ALAC graph or compilation fails, inspect the captured error and correct the smallest
+specific gate/lock problem; never report static analysis as a successful build. Even a clean ALAC
+probe lacks the current buffered multiroom/offset path. A separately reviewed replacement encoder
+behind the existing raw AAC-LC/44100-stereo/1024-frame seam remains another bounded research route;
+no replacement source, version or distribution permission is selected here. Do not fetch an
+unlocked substitute or weaken stereo, shared timing, no-reconnect or continuous delay requirements.
+Pairing/audio/routing are outside this experiment. Pause after completed, final-approved P03 is
+merged to main; do not start P04.
