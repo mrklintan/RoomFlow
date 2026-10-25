@@ -25,10 +25,21 @@ When a saved lock is present, `Verify-PinnedLock.ps1` checks candidate/source/to
 SHA-256 before copying it. Missing/mismatched provenance fails. Evaluation records provenance hash
 and rejects a lock changed by metadata/build. The other candidate still uses its upstream lock.
 
-**Next gate: a new locked OpenAir run with this committed pin is pending.** The bootstrap build
-does not close that gate. This revision requires independent local source approval and the coder's
-subsequent final handoff before the conductor updates PR3 and runs CI. Every later lock/source fix
-follows the same local review sequence. The coder does not publish.
+[Committed-lock run 40229298843](https://github.com/mrklintan/RoomFlow/actions/runs/40229298843)
+on RoomFlow `460309fed875b3370efa53111cf7ab3874a193de` completed with OpenAir metadata/build=0/0,
+`lockOrigin=RoomFlow pinned`, `lockUnchangedAfterBuild=true` and provenance SHA-256
+`6C2B6D691B99F9DC9C2460D078D3B6C4F07D3F6D96343E0CD85D29F68759FA23`.
+airplay2-rs again recorded metadata/build=0/101, upstream lock unchanged. Neither program was run.
+The [audit receipt](../../docs/development/P02-ENGINE-LOCKED-RUN.json) records the original artifact
+hashes and bounded metadata checks. Keep the original bootstrap provenance unchanged: it is the
+input hashed by this successful rerun, not a mutable latest-status file.
+
+The committed-lock build gap is closed for the evaluated OpenAir pin/configuration. LIC-01,
+stereo/authentication, adapter lifecycle and live delay remain open. FDK is mandatory in this pin;
+runtime ALAC does not remove it. No production engine is selected. Historical CI/approval for
+460309f does not approve subsequent documentation/source commits. Every revision requires local
+independent review and a subsequent coder final handoff before conductor publication, followed
+by current-head CI and applicable stage gates. The coder does not publish.
 
 The [matrix](../../docs/development/P02-ENGINE-MATRIX.md),
 [license review](../../docs/development/P02-ENGINE-LICENSE-REVIEW.md) and

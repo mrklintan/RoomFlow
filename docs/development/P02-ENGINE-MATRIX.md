@@ -14,7 +14,7 @@ airplay2-rs har användbara gruppfält men en konkret Windowsportningspunkt i lj
 
 | Källa och full commit | Licens uppgiven i låst källa | Egen byggkontroll och behov |
 |---|---|---|
-| OpenAir `f874469faf8228f4620abc3cfd3fecc19907bb0a` | GPL-3.0-only enligt Cargo.toml | Windows CI bootstrap build PASS, buildExitCode=0, metadata=0, Rust 1.99.1 / x86_64-pc-windows-msvc, package openair-cli. Exact bootstrap lock now pinned; committed-lock rerun PENDING. Binary never run. |
+| OpenAir `f874469faf8228f4620abc3cfd3fecc19907bb0a` | GPL-3.0-only enligt Cargo.toml | Windows CI bootstrap build PASS, buildExitCode=0, metadata=0, Rust 1.99.1 / x86_64-pc-windows-msvc, package openair-cli. Committed-lock rerun 40229298843 PASS on RoomFlow 460309f: lockOrigin=RoomFlow pinned, unchanged=true; provenance hash verified. Bootstrap run retained as origin evidence. Binary never run. |
 | airplay2-rs `f824007798f71605307384829800273a4dbbcee2` | GPL-3.0-or-later enligt Cargo.toml | Windows CI FAIL, buildExitCode=101, metadata=0, package airplay-client. Ten Unix socket API/type errors in airplay-audio/src/rtp.rs; upstream lock unchanged. Binary never run. |
 | AirplayFox `3aad6503e677a93f8558de77f4b53775fe9bfd5f` | MIT enligt LICENSE | **Release-build PASS**, .NET SDK 10.0.402, mål net8.0-windows, 0 fel/varningar. Appen startades inte. NuGet: BouncyCastle, Makaretu.Dns.Multicast, NAudio, plist-cil. |
 | OwnTone `3aee59740c715d40df8de87e06b7b91badfbe20b` | GPL-2.0-or-later i airplay.c; COPYING GPLv2 | Inte byggd. Unix/C-projekt för Linux/BSD/macOS, lämpligt som protokollreferens; ingen verifierad Windowsmotor. |
@@ -30,6 +30,23 @@ at 19:33:59Z; airplay2-rs recorded failure at 19:35:17Z. Successful metadata is 
 See [exact lock provenance](../../tools/engine-evaluation/OpenAir.lock-provenance.json),
 [bounded dependency/license review](P02-ENGINE-LICENSE-REVIEW.md) and
 [concrete adapter work and blockers](P02-ENGINE-ADAPTER-PLAN.md).
+The subsequent [committed-lock run 40229298843](https://github.com/mrklintan/RoomFlow/actions/runs/40229298843)
+used RoomFlow `460309fed875b3370efa53111cf7ab3874a193de`. OpenAir again recorded metadata/build=0/0,
+now with `lockOrigin=RoomFlow pinned`, `lockUnchangedAfterBuild=true`, and the committed provenance
+hash `6C2B6D691B99F9DC9C2460D078D3B6C4F07D3F6D96343E0CD85D29F68759FA23`.
+airplay2-rs again recorded 0/101 with its unchanged upstream lock and the same ten socket errors.
+Both results say `binaryExecuted=false`. The [audit receipt](P02-ENGINE-LOCKED-RUN.json) records
+original artifact hashes and lock/metadata checks; the original bootstrap provenance stays unchanged.
+Windows CI [40229304408](https://github.com/mrklintan/RoomFlow/actions/runs/40229304408) and
+[40229298783](https://github.com/mrklintan/RoomFlow/actions/runs/40229298783) also succeeded for
+that exact RoomFlow SHA. These are historical checks, not approval/CI for subsequent documentation commits.
+
+FDK is a mandatory build dependency, not an optional runtime codec package. Existing ALAC selection
+does not remove it; the PCM SETUP variant has no client sender call. No feature-only FDK-free helper
+exists in this pin. See the [source-backed codec findings and bounded remedies](P02-ENGINE-LICENSE-REVIEW.md#mandatory-fdk-and-existing-codec-paths).
+The alternative airplay2-rs build also compiles fdk-aac-sys 0.5.0, so porting its socket code alone
+does not remove this native-license issue.
+
 OpenAir is a research candidate, not a production selection. FDK's embedded native notice remains
 a separate distribution/compatibility gate despite MIT binding metadata. No third-party motor source
 or binary has entered the product. Native buildability does not prove stereo, pairing, capture or delay.

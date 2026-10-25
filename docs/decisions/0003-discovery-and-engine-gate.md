@@ -31,7 +31,7 @@ Motorbeslutet är **öppet med konkreta blockerare**, inte ett antagande om Open
 2. OpenAir har runtime SetOffset/SETRATEANCHORTIME, men ingen belagd kontinuerlig minskning, ingen
    requested/applied/transition och en obunden kommandobrevlåda. Livekällor aktiverar automatisk
    återanslutning. HomePod är otestad enligt dess STATUS. Windows CI bootstrap-build PASS (0),
-   med exakt sparad lockfile; ny körning med den nu committade låsningen återstår.
+   med exakt sparad lockfile; committed-lock rerun 40229298843 also passed (0), unchanged pinned lock.
 3. airplay2-rs har användbara gruppfält och PTP-gruppkod, men ett ovillkorligt Unix-socket-API i
    ljudmodulen och ingen här verifierad användardelay. Kommentarer om HomePod/PTP är motstridiga;
    inga sådana påståenden uppgraderas till fungerande RoomFlow-stöd. Windows CI gav buildExitCode=101,
@@ -49,10 +49,18 @@ ran on published RoomFlow ff52899f4a796b734d9e5d60f6fe2e4f538eaf1d, Rust 1.99.1,
 airplay2-rs=0/101. No candidate program was executed. The exact generated OpenAir lock is now
 saved under tools/engine-evaluation/OpenAir.Cargo.lock (SHA256
 7566E5501E5BF24E892CA6A1F00F198A5DE3ED5AE2BC8B5FB4783BD5D75D4F86), with artifact provenance,
-metadata/source/checksum review and no line-ending conversion. A new committed-lock native run is
-PENDING after this revision's independent approval and subsequent final handoff; only the conductor
-updates PR3 and runs CI. The earlier ff52899 approval/handoff do not approve this new source.
-Every later source/lock fix repeats the same loop. Read actual buildExitCode, not workflow colour.
+metadata/source/checksum review and no line-ending conversion. The subsequent
+[committed-lock run 40229298843](https://github.com/mrklintan/RoomFlow/actions/runs/40229298843)
+used RoomFlow `460309fed875b3370efa53111cf7ab3874a193de`: OpenAir metadata/build=0/0,
+lockOrigin=RoomFlow pinned, lockUnchangedAfterBuild=true, provenance SHA256
+6C2B6D691B99F9DC9C2460D078D3B6C4F07D3F6D96343E0CD85D29F68759FA23. airplay2-rs again
+recorded 0/101 with unchanged upstream lock. Neither candidate program was executed.
+The [audit receipt](../development/P02-ENGINE-LOCKED-RUN.json) binds original file hashes to those
+results. This closes the compilation-with-committed-lock evidence gap for that OpenAir source/configuration;
+it does not close license, adapter or hardware gates. No production engine is selected.
+Windows CI40229304408/40229298783 succeeded for 460309f; new source/documentation commits still require
+new independent local review, subsequent coder final handoff and current-head CI before merge.
+Only the conductor publishes. Read actual buildExitCode, not workflow colour.
 
 OpenAir is the first investigation candidate due to this Windows compilation result. It is not a
 production choice: [native license findings](../development/P02-ENGINE-LICENSE-REVIEW.md) include
@@ -66,3 +74,22 @@ Före P03 behövs verifierat Windowsbygge, godtagbar licens-/adapterplan, vald s
 lokal målidentifiering. P05D kräver signal- och lyssningsprov 0→1000→0, bibehållna sessioner/kanaler,
 begränsade buffertar, senaste-mål-hantering och uppmätt övergång. Bygge och lyckad setter ersätter inga
 av dessa gater. Discovery och protokolloberoende kontrakt kan granskas separat inom P02-kontraktet.
+
+## Codec/license investigation disposition
+
+The pinned OpenAir CLI/client/codec manifests have no codec features; FDK and its native sys crate
+are non-optional normal dependencies. Selecting realtime ALAC does not remove them at build time.
+The shared buffered multiroom/offset path creates the FDK AAC encoder. The existing PCM SETUP enum
+is not a wired client sender. Thus a supported flag/feature change cannot supply an FDK-free engine.
+The [license investigation](../development/P02-ENGINE-LICENSE-REVIEW.md#mandatory-fdk-and-existing-codec-paths)
+defines a bounded compile-only isolation probe, a separate protocol gap for ALAC/PCM, and the
+alternative of reviewing a replacement buffered AAC encoder. None has been implemented or selected.
+
+LIC-01 remains BLOCKED for incorporation/distribution: GPL-3.0-only/helper distribution terms,
+embedded FDK conditions and patent permissions, actual native notices and linked-output inventory
+need a documented resolution. User decisions, if needed, concern distribution terms/cost and the
+choice of a concrete follow-up scope, routed through the conductor. User consent alone cannot grant
+third-party rights. No user requirement is waived. P02 motor acceptance and P03 entry remain open;
+the independent reviewer/conductor must explicitly assess these gates rather than treating a green
+build or a documented blocker as final stage acceptance. Pause after completed, independently
+final-approved P03 is merged to main; do not start P04.

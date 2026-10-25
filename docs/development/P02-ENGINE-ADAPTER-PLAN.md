@@ -2,8 +2,13 @@
 
 Date: 2026-10-25. OpenAir is the first **investigation candidate** because its pinned CLI compiled
 for Windows. No production engine is selected. This is an implementation plan for later assigned
-stages, not P03 code or proof of speaker support. The committed-lock rerun and
-[license review](P02-ENGINE-LICENSE-REVIEW.md) remain entry gates.
+stages, not P03 code or proof of speaker support. The committed-lock compilation gate is now
+evidenced by [run 40229298843](https://github.com/mrklintan/RoomFlow/actions/runs/40229298843)
+on RoomFlow 460309fed875b3370efa53111cf7ab3874a193de. The
+[license/codec resolution](P02-ENGINE-LICENSE-REVIEW.md#mandatory-fdk-and-existing-codec-paths),
+actual stereo transport and adapter implementation remain entry gates. FDK cannot be removed by
+an existing Cargo feature or runtime ALAC choice. A compile-only isolation probe is a proposed
+follow-up, not an approved or functioning replacement for buffered multiroom/live delay.
 
 | Area | Concrete source seam | Bounded next work and acceptance/blocker |
 |---|---|---|

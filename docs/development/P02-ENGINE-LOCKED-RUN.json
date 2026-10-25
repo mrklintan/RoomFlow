@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "runUrl": "https://github.com/mrklintan/RoomFlow/actions/runs/40229298843",
+  "runRoomFlowCommit": "460309fed875b3370efa53111cf7ab3874a193de",
+  "scope": "Read-only artifact/source audit; full metadata graph is not a target-filtered linked-binary SBOM or license clearance.",
+  "candidates": [
+    {
+      "candidate": "OpenAir",
+      "result": {
+        "candidate": "OpenAir",
+        "sourceCommit": "f874469faf8228f4620abc3cfd3fecc19907bb0a",
+        "rust": "1.99.1",
+        "target": "x86_64-pc-windows-msvc",
+        "lockOrigin": "RoomFlow pinned",
+        "lockSha256": "7566E5501E5BF24E892CA6A1F00F198A5DE3ED5AE2BC8B5FB4783BD5D75D4F86",
+        "lockUnchangedAfterBuild": true,
+        "pinnedLockProvenanceSha256": "6C2B6D691B99F9DC9C2460D078D3B6C4F07D3F6D96343E0CD85D29F68759FA23",
+        "metadataExitCode": 0,
+        "buildExitCode": 0,
+        "binaryExecuted": false,
+        "utc": "2026-10-25T20:13:22.0153067Z",
+        "interpretation": "Workflow success means evidence was captured. Read buildExitCode for candidate buildability."
+      },
+      "lockBytes": 66998,
+      "lockPackages": 286,
+      "registryPackages": 273,
+      "workspacePackages": 13,
+      "metadataPackages": 286,
+      "lockOnlyPackages": 0,
+      "allRegistryChecksumsPresent": true,
+      "dependencyReferencesResolved": true,
+      "sameLockBytesAsBootstrapOrUpstream": true,
+      "artifactHashes": {
+        "build.log": "C93B0F02D1C64CC6E60522123E943FCBEA66F8260A6189AF54A895634B7CA820",
+        "Cargo.lock": "7566E5501E5BF24E892CA6A1F00F198A5DE3ED5AE2BC8B5FB4783BD5D75D4F86",
+        "cpp-toolchain.json": "909CC5CEA1AF03D21D1CF735B673F969561301BCED0C2DF94EC929A756255D4F",
+        "dependencies.json": "3B77951852AD9CCF4A79D7CCC55D8279958C4EFC8C8A8F14979369280EF4786D",
+        "metadata-errors.log": "A62227E5399482E0F71D74F2D1264FED546F9F95526090C983E1F24120EF76F8",
+        "result.json": "C92DB6C964DCCB9A7FA931B2ADFD7F34B7B93E6F49263685721DDCB2A347F473",
+        "rustc.txt": "2A9BA90DDC1895FC7B4D94BAEE548AC7947533B6EF348FC9F010AB5D9F3D7898",
+        "rustup.log": "B0BECCFD3816555D1E937BAEBE0FA944F3F8F1902B708554886EC5FCD1B4990B"
+      }
+    },
+    {
+      "candidate": "airplay2-rs",
+      "result": {
+        "candidate": "airplay2-rs",
+        "sourceCommit": "f824007798f71605307384829800273a4dbbcee2",
+        "rust": "1.99.1",
+        "target": "x86_64-pc-windows-msvc",
+        "lockOrigin": "upstream",
+        "lockSha256": "C0C38719DB55529A3E7EB1C9D961022437BED8DC2D646C2DCB073E2831E20F9E",
+        "lockUnchangedAfterBuild": true,
+        "pinnedLockProvenanceSha256": null,
+        "metadataExitCode": 0,
+        "buildExitCode": 101,
+        "binaryExecuted": false,
+        "utc": "2026-10-25T20:12:49.4631512Z",
+        "interpretation": "Workflow success means evidence was captured. Read buildExitCode for candidate buildability."
+      },
+      "lockBytes": 101926,
+      "lockPackages": 405,
+      "registryPackages": 394,
+      "workspacePackages": 11,
+      "metadataPackages": 362,
+      "lockOnlyPackages": 43,
+      "allRegistryChecksumsPresent": true,
+      "dependencyReferencesResolved": true,
+      "sameLockBytesAsBootstrapOrUpstream": true,
+      "artifactHashes": {
+        "build.log": "BA1681BC26E4AE752D1D27F45F8C82CD71CD5F7BB94DA314775A2DD7BE0D33A2",
+        "Cargo.lock": "C0C38719DB55529A3E7EB1C9D961022437BED8DC2D646C2DCB073E2831E20F9E",
+        "cpp-toolchain.json": "909CC5CEA1AF03D21D1CF735B673F969561301BCED0C2DF94EC929A756255D4F",
+        "dependencies.json": "70DF21B5F12394F90A563D8DB95DB3A6C857ACEFACD38143E9622CEC42C433C5",
+        "metadata-errors.log": "B9CA435703EC891759CCF449ABF20D01BE99401CF791F14526F20927D0701F7B",
+        "result.json": "4EF5959F8E3CF949D68D1D5681B551066AC835AED36D1CF8D9F5509631FE9884",
+        "rustc.txt": "2A9BA90DDC1895FC7B4D94BAEE548AC7947533B6EF348FC9F010AB5D9F3D7898",
+        "rustup.log": "B0BECCFD3816555D1E937BAEBE0FA944F3F8F1902B708554886EC5FCD1B4990B"
+      }
+    }
+  ],
+  "openAirSourceFiles": {
+    "Cargo.toml": "FAA7F99B449C4D588774E1A58E9E83E5A82A29262F94E652C78F1455D714BA65",
+    "LICENSE": "230184F60BAE2FEAF244F10A8BAC053C8FF33A183BCC365B4D8B876D2B7F4809",
+    "apps/cli/Cargo.toml": "4DA717BBEA163A97FAD3774598BBF0FBCD7AC5C71456F257EB4B59696D577DF9",
+    "apps/cli/src/main.rs": "28C911954E395534255EF71E1C1E09F9E4BB16F287F2A3E99A23A19818A8FD2C",
+    "crates/audio-codec/Cargo.toml": "8F6A308A0B1D1CE7E6DBCC8994F4F7076211D4ED5B83A49EC4D7D6B60AAF42E7",
+    "crates/audio-codec/src/lib.rs": "F00C322075D0D90FBCD38CD67585AF17EFA90D9AFF492375D7CA7AD971A2921C",
+    "crates/audio-rtp/Cargo.toml": "E4694716ADFECF7FBDA164C6266891F9D6A69CED903CB55E95113E1BF859A414",
+    "crates/client/Cargo.toml": "A627E0D211088C43FE3FCAE16A1CA276142015814139CC27E8BA3EA9D05074E0",
+    "crates/client/src/lib.rs": "5FD36C0E07214593DFAB41F30E66AFA0E04D3168C1C17F1EDB52C7F31B8D1DCE",
+    "crates/core/src/types.rs": "B6262DC56B7FC17E9776C05B203808E48F7258EDA8C8AE50801C426396687DB8",
+    "crates/rtsp/src/stream.rs": "D9636310C95F817CEEEB8F19BA43F488BA608BCE93EE5BB3D4B98E5B78D11716"
+  },
+  "candidateExecutedLocally": false,
+  "engineIncorporated": false,
+  "sourceFinding": "FDK is non-optional. Runtime ALAC does not remove the compile dependency; PCM is an RTSP setup variant without a client sender call. No existing feature-only FDK removal was found.",
+  "windowsCi": [
+    {
+      "conclusion": "success",
+      "databaseId": 40229304408,
+      "headSha": "460309fed875b3370efa53111cf7ab3874a193de",
+      "name": "Windows CI",
+      "status": "completed",
+      "url": "https://github.com/mrklintan/RoomFlow/actions/runs/40229304408"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 40229298783,
+      "headSha": "460309fed875b3370efa53111cf7ab3874a193de",
+      "name": "Windows CI",
+      "status": "completed",
+      "url": "https://github.com/mrklintan/RoomFlow/actions/runs/40229298783"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 40229298843,
+      "headSha": "460309fed875b3370efa53111cf7ab3874a193de",
+      "name": "Engine build evaluation",
+      "status": "completed",
+      "url": "https://github.com/mrklintan/RoomFlow/actions/runs/40229298843"
+    }
+  ]
+}
