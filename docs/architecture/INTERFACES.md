@@ -1,0 +1,35 @@
+# Modulkontrakt
+
+Designkontrakt för P01. Exakta C#-signaturer etableras i P01; förändringar av betydelse kräver ADR och omprövning av berörda tester.
+
+## Datamodell
+
+- `ReceiverId`: stabil och protokollhärledd identitet. DisplayName får ändras och är inte en primärnyckel.
+- `ReceiverDescriptor`: ID, displaynamn, adresser, annonserade portar, typ, råa/parsade kapabiliteter och senast sedd. Okända fält bevaras eller ignoreras säkert.
+- `LogicalReceiver`: en styrbar mottagare, eventuellt ett befintligt stereopar; medlems-ID:n och gruppkälla redovisas när de är kända. Osäker gruppering ska inte presenteras som säker.
+- `AudioFormat`: samplerate, kanaler, sampletyp och kanalordning. Ingen implicit konvertering mellan float/PCM eller endianordning.
+- `AudioFrame`: sekvens, gemensam sampleposition/tidsstämpel och ägd/leased buffer med entydig livstid.
+- `SessionSnapshot`: fas, valda/aktiva mottagare, fel, routingägarskap och statistik. Begärt tillstånd skiljs från bekräftat.
+- `VolumeState`: individual 0–100, master 0–100, beräknad effective, begärd/bekräftad nivå.
+
+## Tjänster
+
+| Gränssnitt | In-/utdata | Kontrakt |
+|---|---|---|
+| IReceiverDiscovery | Avbrytbar ström av tillagda/ändrade/borttagna annonser | Ingen parkoppling eller ljudstart; begränsa parserstorlek; hantera IPv4/IPv6/adaptrar |
+| IAirPlayEngine | Capabilities, Pair, PrepareGroup, SendAudio, SetVolume, Stop | Redovisa om riktig delad tidslinje/stereo stöds; ingen automatisk återanslutning |
+| ISystemAudioCapture | Start(format/endpoint), AudioFrame, Stop | Bounded köer, monotona positioner, rapportera format-/enhetsbyte |
+| IAudioRouting | Prepare, Commit, Restore, Recover | Atomisk journal, ägarskap och idempotent återställning; ingen AirPlay-anslutning |
+| ISessionCoordinator | Start(selection), Stop, Close, snapshots | Serialisering, cancellation, rollback, ingen aktivitet före användarens Start |
+| ICredentialStore | Load/Save/Delete per mottagaridentitet | DPAPI CurrentUser, inga hemligheter i DTO/loggar |
+| IDiagnostics | Bounded logg, sanerad manuell export | Inget ljudinnehåll, hemligheter eller dold uppladdning |
+
+## Processgräns om native motor används
+
+Versionssatt JSON/pipe-protokoll för kommandon/händelser, separerat från binär ljudtransport. Handshake ska ange protokollversion, motorversion, capabilities och PID. Förberedelse, streaming och avslut ska ha separata bekräftelser. Hela JSON-raden får inte växa obundet. Använd användarbunden named pipe med begränsad ACL; ingen oskyddad TCP-kontrollport mot nätet. Hemligheter får inte passera på kommandoraden.
+
+Ägda hjälpprocesser knyts till sessionen och ska avslutas med appen, med definierad relation till eventuell återställningsövervakare. En återställningsprocess får bara återställa egna routingändringar och får aldrig återskapa ljudsessioner. Version mismatch eller saknad motor ger ett begripligt tillgänglighetsfel, inte simulerad framgång.
+
+## Felkontrakt
+
+Använd strukturerade felkoder för DiscoveryUnavailable, PairingRequired/Rejected, UnsupportedReceiver, StereoUnsupported, ClockSyncFailed, CaptureFailed, RoutingFailed, EngineExited och RestoreFailed. Användaren får begriplig svensk text. Teknisk diagnostik innehåller sanerade detaljer. Avbrytning är ett normalt utfall och ska inte rapporteras som okänd krasch.

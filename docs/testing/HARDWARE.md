@@ -1,0 +1,56 @@
+# Hårdvaruprov och användaracceptans
+
+## Mål och evidens
+
+Primärmål är användarens två HomePod som redan är stereopar i Vardagsrum, visat som Högtalare Par i Apple Hem. De ska inte avparas. Verkliga nätverks-ID:n, firmware och annonser fastställs i P02. Övriga mottagare enligt PRODUCTION används endast när tillgängliga; Badrums Lilla HomePod är i bilden utan svar.
+
+Varje prov sparar datum, appens fullständiga Git-SHA, paketets SHA-256, Windowsversion, motorversion, mottagarnas modell/firmware, relevanta krav-ID, steg, förväntat och faktiskt resultat samt vem som lyssnade. Hemligheter och råa nätverksuppgifter stannar lokalt. En maskinellt lyckad anslutning bevisar inte hörbart ljud eller rätt kanaler.
+
+## Referensmusik
+
+Användaren har uttryckligen godkänt följande lokala fil som testmusik:
+
+`C:\Users\Admin\Dropbox\Musik 2026\ZipDJ\Robin_S.-Show_Me_Love__Luke_Alexander_Remix_-Original_Mix-82022382_pn.aif`
+
+Filen spelas upp i en vanlig lokal Windows-spelare. RoomFlow fångar Windows systemljud. Filen får inte kopieras till repot, CI, diagnostikexport eller distributionspaket. Filen ska förbli oförändrad. Skapa inte automatiskt konverterade kopior eller bearbetat innehåll; om spelaren inte stöder AIFF väljs annan lokal spelare eller dokumenterad lokal lösning. Att filen finns och stöds är en kontrollpunkt, inte ett antagande.
+
+Musikprovet är inte tillräckligt för L/R-verifikation. Använd en egen kort, ofarlig stereotestsignal med tydligt separat vänster/höger och låg nivå; meddela användaren före hörbar teststart. Ingen återkommande testuppspelning utan att det behövs.
+
+## H01 – upptäckt och identitet (P02)
+
+1. Kör diagnostik utan att ansluta högtalare.
+2. Jämför annonser med Apple Hem och användarens inventering.
+3. Bekräfta vilket logiskt ID som avser stereoparet och hur grupp/ledare/medlemmar faktiskt signaleras.
+4. Bekräfta att offline-mottagare inte visas som aktivt tillgängliga och att mDNS/RAOP inte ger dubbletter.
+
+## H02 – stereopar och systemljud (P03)
+
+1. Bekräfta att användaren är beredd och att volymen är försiktig.
+2. Välj endast Högtalare Par och starta manuellt.
+3. Verifiera vänster/höger med testsignal och användarens hörsel.
+4. Spela referensmusiken i Windows minst 10 minuter. Verifiera hörbart sammanhängande ljud, inga upprepade dropp och korrekt stopp.
+5. Stoppa/starta upprepade gånger och kontrollera att nya sessioner fungerar.
+
+## H03 – routing och återställning (P04)
+
+1. Notera defaultenheter, relevanta roller och volymer före test.
+2. Under referensmusik: fjärrljud hörs och laptop är tyst. Signal fångas trots tyst laptop.
+3. Stop, Close och misslyckad anslutning återställer eget routingläge.
+4. Döda processen och verifiera den beslutade återställningsvägen; nästa appstart får inte återansluta till AirPlay.
+5. Ändra defaultenhet manuellt under sessionen och verifiera att RoomFlow inte skriver över användarens senare val.
+
+## H04 – fler rum och volym (P05)
+
+1. Välj stereoparet och ytterligare en verklig tillgänglig mottagare.
+2. Spela samma systemljud över gemensam tidslinje. Verifiera båda och att parbalansen består.
+3. Individuell 40/80 och master 50 ska ge beräknad 20/40; hör att rätt mottagare påverkas och att master 100 återför de individuella nivåerna.
+4. Mät relativ synk med dokumenterad metod där möjligt. Hörselprov registreras separat. Påstå inte ett millisekundvärde utifrån subjektivt intryck.
+5. Koppla bort en mottagare. Övriga ska fortsätta säkert, ingen automatisk återanslutning. Tapp av sista mottagare ska stoppa och återställa routing.
+
+## H05 – GUI och livscykel (P06)
+
+Minimera, Öppna från ikon, Stoppa från ikon, krysset och Avsluta prövas under verklig streaming. Efter Close: inget kvarvarande huvudprogram, ingen övergiven ikon, inga onödiga hjälpprocesser, återställd routing. Starta om appen och verifiera att ingen mottagare återansluts. Prova tangentbord och 100/150/200% skalning.
+
+## H06 – drift och paket (P07/P08)
+
+Två timmar musik med fler än en logisk mottagare. Prova nätverkstapp, sleep/resume, ändrad render endpoint och hjälpprocessfel. Testa self-contained paket på ren Windows 11 x64-miljö utan separat .NET-runtime. Dokumentera eventuell drivrutin, signeringsstatus och manuella installationssteg. Samla samtliga verkliga resultat före slutacceptans.
