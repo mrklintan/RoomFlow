@@ -70,7 +70,7 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 ## P07 – robusthet, integritet och driftsprov
 
 - Leverans: felinjektion, bounded buffers, diagnostik/export, sanering, resursstädning, återstart från handoff och verifierad kraschåterhämtning.
-- Kontrakt: QUAL-01, OBS-01, SEC-01, ROUTE-02/03, FAIL-01, MEM-02.
+- Kontrakt: QUAL-01, OBS-01, SEC-01, ROUTE-02/03, FAIL-01, DELAY-04, MEM-02.
 - Acceptans: två timmar verklig musik/multiroom utan oförklarliga avbrott eller drift; nätverksbyte/tapp, sleep/resume, ändrad ljudenhet och krasch hanteras med tydlig status, ingen autoåteranslutning. Loggar innehåller inte hemligheter eller ljud. En ny rollsession återupptar en avgränsad uppgift från filerna.
 
 ## P08 – distributionspaket och slutacceptans
