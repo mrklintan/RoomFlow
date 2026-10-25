@@ -28,6 +28,22 @@ function Case([string]$CaseName,[bool]$Pass,[scriptblock]$Mutate,[string]$Source
         }
         if($SourceFault -eq 'stub'){[IO.File]::WriteAllText((Join-Path $source 'crates/client/src/lib.rs'),'pub fn stream_audio_buffered_multi() { /* disabled */ }')}
         if($SourceFault -eq 'active-cli'){[IO.File]::WriteAllText((Join-Path $source 'apps/cli/src/main.rs'),'fn main() { /* guard absent */ }')}
+        if($SourceFault -in @('early-close-return','first-receiver-only','missing-ended-state')){
+            $clientPath=Join-Path $source 'crates/client/src/lib.rs'
+            $client=[IO.File]::ReadAllText($clientPath)
+            $old= switch($SourceFault){
+                'early-close-return' {'let encoder_close_result = encoder.close();'}
+                'first-receiver-only' {'for r in &mut group {'}
+                'missing-ended-state' {'s.mark_ended();'}
+            }
+            $new= switch($SourceFault){
+                'early-close-return' {'let encoder_close_result = encoder.close()?;'}
+                'first-receiver-only' {'for r in group.iter_mut().take(1) {'}
+                'missing-ended-state' {'/* end state skipped */'}
+            }
+            if(-not $client.Contains($old)){throw 'R03 fixture mutation did not match the reviewed source.'}
+            [IO.File]::WriteAllText($clientPath,$client.Replace($old,$new))
+        }
     }
     $m|ConvertTo-Json -Depth 12|Set-Content (Join-Path $dir 'metadata.json')
     $i|ConvertTo-Json -Depth 8|Set-Content (Join-Path $dir 'inventory.json')
@@ -57,5 +73,8 @@ Case 'empty-binary' $false {param($m,$i,$t) $i.files[0].bytes=0}
 Case 'bad-inventory-hash' $false {param($m,$i,$t) $i.files[0].sha256='bad'}
 Case 'disabled-stub-source' $false {param($m,$i,$t)} 'stub'
 Case 'missing-inactive-cli' $false {param($m,$i,$t)} 'active-cli'
+Case 'close-error-before-cleanup' $false {param($m,$i,$t)} 'early-close-return'
+Case 'not-every-receiver-finished' $false {param($m,$i,$t)} 'first-receiver-only'
+Case 'missing-final-statistics-state' $false {param($m,$i,$t)} 'missing-ended-state'
 $results|ConvertTo-Json -Depth 5|Set-Content (Join-Path ([IO.Path]::GetFullPath($EvidencePath)) 'mf-graph-guard-tests.json')
 [pscustomobject]@{cases=$results.Count;passed=$results.Count;scope='Synthetic file/source graph fixtures only. No Rust,COM,MF or candidate execution.'}

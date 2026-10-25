@@ -840,7 +840,7 @@ index 0000000..8a71904
 +    Err(AAC_DISABLED.into())
 +}
 diff --git a/crates/client/src/lib.rs b/crates/client/src/lib.rs
-index 33332e1..202345c 100644
+index 33332e1..9dd0442 100644
 --- a/crates/client/src/lib.rs
 +++ b/crates/client/src/lib.rs
 @@ -1,3 +1,4 @@
@@ -1441,15 +1441,25 @@ index 33332e1..202345c 100644
          service_feedback(&mut group, &mut last_feedback);
      }
  
-@@ -2083,6 +2141,7 @@ pub fn stream_audio_buffered_multi(
+@@ -2083,6 +2141,9 @@ pub fn stream_audio_buffered_multi(
          std::thread::sleep(wait);
      }
  
-+    encoder.close()?; // MF-C01: bounded owner response, not a native hard-timeout claim
++    // MF-C01: finish every receiver even if the bounded encoder close fails.
++    // The owner response deadline is not a native hard-timeout guarantee.
++    let encoder_close_result = encoder.close();
      info!("stream finished, tearing down");
      for r in &mut group {
          r.finish();
-@@ -2114,7 +2173,7 @@ fn rand_seq() -> u16 {
+@@ -2090,6 +2151,7 @@ pub fn stream_audio_buffered_multi(
+     if let Some(s) = &stats {
+         s.mark_ended();
+     }
++    encoder_close_result?;
+     Ok(())
+ }
+ 
+@@ -2114,7 +2176,7 @@ fn rand_seq() -> u16 {
          & 0xFFFF) as u16
  }
  
@@ -1458,7 +1468,7 @@ index 33332e1..202345c 100644
  mod tests {
      use super::*;
  
-@@ -2625,3 +2684,8 @@ mod tests {
+@@ -2625,3 +2687,8 @@ mod tests {
          assert!(lead_samples_for(100) > 0);
      }
  }
