@@ -16,7 +16,7 @@ public enum DnsType : ushort { A = 1, Ptr = 12, Txt = 16, Aaaa = 28, Srv = 33 }
 public sealed record DnsQuestion(DnsName Name, DnsType Type);
 public sealed record DnsRecord(DnsName Name, DnsType Type, uint Ttl, bool CacheFlush,
     string DataKey, DnsName? Target = null, ushort Port = 0, IPAddress? Address = null,
-    ImmutableDictionary<string, string>? Text = null);
+    ImmutableDictionary<string, string>? Text = null, ImmutableArray<byte> TxtWire = default, ushort Priority = 0, ushort Weight = 0);
 
 /// <summary>Bounded DNS wire reader. DNS compression pointers cannot loop or leave the datagram.</summary>
 public static class DnsProtocol
@@ -57,7 +57,8 @@ public static class DnsProtocol
                 if ((cls & 0x7fff) != 1) { offset = end; continue; }
                 DnsName? target = null;
                 IPAddress? address = null;
-                ushort port = 0;
+                ushort port = 0, priority = 0, weight = 0;
+                ImmutableArray<byte> txtWire = [];
                 ImmutableDictionary<string, string>? txt = null;
                 string key;
                 switch (type)
@@ -69,11 +70,13 @@ public static class DnsProtocol
                         break;
                     case DnsType.Srv:
                         if (length < 7) return false;
+                        priority = BinaryPrimitives.ReadUInt16BigEndian(packet[offset..]);
+                        weight = BinaryPrimitives.ReadUInt16BigEndian(packet[(offset + 2)..]);
                         port = BinaryPrimitives.ReadUInt16BigEndian(packet[(offset + 4)..]);
                         offset += 6;
                         target = ReadName(packet, ref offset);
                         if (offset != end) return false;
-                        key = port + ":" + target.Key;
+                        key = priority + ":" + weight + ":" + port + ":" + target.Key;
                         break;
                     case DnsType.A when length == 4:
                     case DnsType.Aaaa when length == 16:
@@ -83,13 +86,14 @@ public static class DnsProtocol
                     case DnsType.Txt:
                         if (length > MaximumTxtBytes) return false;
                         txt = ReadTxt(packet.Slice(offset, length));
+                        txtWire = packet.Slice(offset, length).ToArray().ToImmutableArray();
                         key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(packet.Slice(offset, length)));
                         break;
                     case DnsType.A:
                     case DnsType.Aaaa: return false;
                     default: offset = end; continue;
                 }
-                output.Add(new(name, type, ttl, (cls & 0x8000) != 0, key, target, port, address, txt));
+                output.Add(new(name, type, ttl, (cls & 0x8000) != 0, key, target, port, address, txt, txtWire, priority, weight));
                 offset = end;
             }
             records = output.ToImmutable();
@@ -161,7 +165,9 @@ public static class DnsProtocol
         return result.ToImmutable();
     }
 
-    public static byte[] Query(IEnumerable<DnsQuestion> questions)
+    public static byte[] Query(IEnumerable<DnsQuestion> questions) => QueryPackets(questions, []).Single();
+
+    public static ImmutableArray<byte[]> QueryPackets(IEnumerable<DnsQuestion> questions, IEnumerable<DnsRecord> knownAnswers)
     {
         var list = questions.Take(32).ToArray();
         using var output = new MemoryStream();
@@ -183,6 +189,55 @@ public static class DnsProtocol
             output.WriteByte(0); output.WriteByte(1); // IN, multicast response requested.
         }
         if (output.Length > MaximumDatagramBytes) throw new ArgumentException("Query exceeds limit.");
-        return output.ToArray();
+        var packets = ImmutableArray.CreateBuilder<byte[]>();
+        int answerCount = 0;
+        void Flush(bool more)
+        {
+            byte[] bytes = output.ToArray();
+            if (more) bytes[2] |= 2; // TC: remaining known answers follow (RFC 6762 section 7.2).
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(6), (ushort)answerCount);
+            packets.Add(bytes);
+            output.SetLength(0); output.Position = 0; output.Write(new byte[12]); answerCount = 0;
+        }
+        foreach (var rr in knownAnswers.Take(DiscoveryCache.MaximumCachedRecords))
+        {
+            byte[] wire = WriteKnownAnswer(rr);
+            if (output.Length + wire.Length > MaximumDatagramBytes || answerCount >= MaximumRecords) Flush(true);
+            if (wire.Length + 12 > MaximumDatagramBytes) throw new ArgumentException("Known answer exceeds packet limit.");
+            output.Write(wire); answerCount++;
+        }
+        Flush(false);
+        return packets.ToImmutable();
+    }
+
+    private static byte[] WriteKnownAnswer(DnsRecord r)
+    {
+        static void Name(Stream stream, DnsName name)
+        {
+            foreach (string label in name.Labels) { byte[] b = StrictUtf8.GetBytes(label); stream.WriteByte((byte)b.Length); stream.Write(b); }
+            stream.WriteByte(0);
+        }
+        using var data = new MemoryStream();
+        switch (r.Type)
+        {
+            case DnsType.Ptr: Name(data, r.Target!); break;
+            case DnsType.Srv:
+                byte[] srv = new byte[6];
+                BinaryPrimitives.WriteUInt16BigEndian(srv, r.Priority); BinaryPrimitives.WriteUInt16BigEndian(srv.AsSpan(2), r.Weight);
+                BinaryPrimitives.WriteUInt16BigEndian(srv.AsSpan(4), r.Port); data.Write(srv); Name(data, r.Target!); break;
+            case DnsType.A: case DnsType.Aaaa: data.Write(r.Address!.GetAddressBytes()); break;
+            case DnsType.Txt:
+                if (!r.TxtWire.IsDefaultOrEmpty) data.Write(r.TxtWire.AsSpan());
+                else if (r.Text is not null) foreach (var pair in r.Text)
+                { byte[] b = StrictUtf8.GetBytes(pair.Key + "=" + pair.Value); if (b.Length > 255) throw new ArgumentException("TXT item exceeds limit."); data.WriteByte((byte)b.Length); data.Write(b); }
+                break;
+            default: throw new ArgumentException("Unsupported known answer type.");
+        }
+        using var record = new MemoryStream(); Name(record, r.Name);
+        byte[] header = new byte[10]; BinaryPrimitives.WriteUInt16BigEndian(header, (ushort)r.Type);
+        BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(2), 1); // Never cache-flush in a query known answer.
+        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(4), r.Ttl);
+        BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(8), checked((ushort)data.Length));
+        record.Write(header); data.Position = 0; data.CopyTo(record); return record.ToArray();
     }
 }

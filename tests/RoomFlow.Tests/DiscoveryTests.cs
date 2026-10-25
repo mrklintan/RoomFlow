@@ -244,7 +244,8 @@ public sealed class DiscoveryTests
         public bool Disposed { get; private set; }
         public TransportStatus Status => new(1, 0, 0, 0) { ActiveInterfaces = [1] };
         public IEnumerable<DiscoveryDatagram> Drain(int maximum) => [];
-        public Task QueryAsync(ImmutableArray<DnsQuestion> questions, CancellationToken cancellationToken) { Queried.TrySetResult(); return Task.CompletedTask; }
+        public void RefreshInterfaces(CancellationToken cancellationToken) { }
+        public Task QueryAsync(DnsQueryBatch batch, CancellationToken cancellationToken) { Queried.TrySetResult(); return Task.CompletedTask; }
         public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
     }
 }

@@ -10,6 +10,8 @@ Alla krav är beslutade för v1 om inget annat anges. Implementerat, automatiskt
 | SRC-02 | Ingen egen filspelare eller val av källapp krävs i v1 | Scope och UI | P06 |
 | DISC-01 | Upptäckt via verklig DNS-SD/mDNS; port och förmågor läses | LAN-probe och fixtures | P02 |
 | DISC-02 | Stabil identitet; AirPlay/RAOP-annonser dedupliceras; inget namn antas vara unikt | Fixtures och verklig inventering | P02 |
+| DISC-03 | Ingen discovery när appen är minimerad till systemfältet: frågor, sökloopar och lyssnare stoppas; öppning får starta en ny begränsad omgång. Aktiv ljudsession/RTSP/RTP/PTP/keepalive fortsätter; paus ger inget falskt offline och snabba växlingar inga dubbla loopar | Separat avbrytbar discoverylivscykel och deterministiska tester; verkligt tray-/nätverksprov och regression | P02 grund/P06/P07 |
+| DISC-04 | Varje skanningsomgång slutar efter högst 60 s utan automatisk minimering eller återkommande sökning. Tidigare lista bevaras och märks som observation. En diskret gemensam knapp: spinner under sökning, klick stoppar; omstartsikon när klar/stoppad, klick startar ny 60s-omgång. Svenska tooltips/tillgängligt kommandonamn; ingen ljudsession påverkas | TimeProvider/deadline-tester, manuell stopp/omstart, snabba klick och GUI-/nätverksregression | P02 grund/P06/P07 |
 | PAIR-01 | Parkoppling vid behov, avbrytbar, krypterad session och skyddade nycklar | Protokollprov och nyckellagringsprov | P03 |
 | STEREO-01 | Vardagsrum/Högtalare Par spelar verklig vänster/högerstereo som befintligt HomePod-par | Vänster/högertest och användarbekräftelse | P03 |
 | GROUP-01 | Befintligt stereopar visas och styrs som en logisk mottagare utan dubbla val av samma par | Verklig inventering och UI/protokollprov | P02/P05/P06 |
@@ -35,8 +37,10 @@ Alla krav är beslutade för v1 om inget annat anges. Implementerat, automatiskt
 | SEC-01 | Inga ljudinspelningar/telemetri; nycklar DPAPI; inga hemligheter i loggar | Kodinspektion och negativa tester | P03/P07 |
 | LIC-01 | Låsta beroenden, bevarade notices och verifierad distributionsrätt | SBOM/notice-granskning | P02/P08 |
 | QUAL-01 | Två timmar verklig stabil uppspelning och verifierad multiroomsynk | Logg och användarprov | P07/P08 |
-| GOV-01 | En PR per etapp; merge först efter oberoende godkänd aktuell head och kontroller | GitHub + reviewrapport | Alla |
-| MEM-01 | Handoff med full SHA, evidens och nästa steg vid varje övergång | Filgranskning | Alla |
+| GOV-01 | Lokal kodning/test → konduktör → lokal oberoende granskning/rättningsloop → källgodkännande → kodbyggarens slutliga handoff för samma SHA → konduktörens push/PR → CI/etappgater → konduktörens merge. Kodbyggaren publicerar inte; varje källändring kräver ny loop | Lokala commits, review med fas/full SHA, efterföljande slutlig handoff, identisk PR-head och relevanta gröna CI-/etappkontroller; ADR 0004 | Alla |
+| MEM-01 | Arbets-/återstartsnotis med full SHA, evidens och nästa steg vid varje övergång; separat slutlig publiceringshandoff först efter oberoende källgodkännande, utanför kodbranchen utan ändrad SHA | Filernas typ, datum, full SHA och referens till faktisk godkänd review | Alla |
 | MEM-02 | Nystartad session kan återuppta från krav, STATE, ADR och handoff | Praktiskt återupptagningsprov | P00/P07 |
 
 Hårdvarubevis får inte ärvas från tredjeparts README. Där ett krav berör flera etapper ska varje etapp redovisa sin avgränsade del och slutgaten stänga återstoden.
+
+`APPROVED_FOR_PUBLICATION` avser lokal källgranskning för överföring till privat GitHub-repo. Slutlig etappstatus `APPROVED` kräver även tillämplig CI och hårdvaruacceptans. Väntande gater redovisas som väntande; denna arbetsordning ändrar inte kraven på verklig stereo, multiroom, kontinuerlig live-delay eller routing. Alla användarfrågor går via konduktören.

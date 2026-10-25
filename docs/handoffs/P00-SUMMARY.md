@@ -1,5 +1,10 @@
 # P00 – godkänd kravbas och överlämning till P01
 
+Historisk sammanfattning av den dåvarande P00/P01-övergången. Arbetsordning och roller nedan ersätts
+för fortsatt arbete av [ADR 0004](../decisions/0004-local-review-before-publication.md): lokal källgranskning,
+kodbyggarens efterföljande slutliga handoff och sedan konduktörens publicering/CI/merge. Äldre historik
+ger inget push- eller PR-mandat åt kodbyggaren.
+
 P00:s dokumentkontrakt godkändes av den oberoende granskarrollen på full head
 `00a3bfa1359a4fff9bbfa82cc16513dac44d5d93`. Konduktören squash-mergade
 [PR #1](https://github.com/mrklintan/RoomFlow/pull/1) den 25 oktober 2026 till main

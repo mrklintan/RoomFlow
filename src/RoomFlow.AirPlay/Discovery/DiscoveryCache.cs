@@ -3,6 +3,8 @@ using RoomFlow.Core;
 
 namespace RoomFlow.AirPlay.Discovery;
 
+public sealed record CachedDnsRecord(int InterfaceIndex, DnsRecord Record, DateTimeOffset Seen, DateTimeOffset Expires);
+
 /// <summary>Interface-scoped DNS RR cache, never a list of presumed speakers.</summary>
 public sealed class DiscoveryCache
 {
@@ -12,6 +14,12 @@ public sealed class DiscoveryCache
     public int Count => _records.Count;
     public long CapacityDrops { get; private set; }
     public bool AdvertisementLimitReached { get; private set; }
+    public void Clear() => _records.Clear();
+    public ImmutableArray<CachedDnsRecord> Snapshot(DateTimeOffset now)
+    {
+        Expire(now);
+        return _records.Values.Select(e => new CachedDnsRecord(e.Interface, e.Record, e.Seen, e.Expires)).ToImmutableArray();
+    }
     public void RetainInterfaces(ImmutableArray<int> active)
     {
         foreach (var pair in _records.Where(p => !active.Contains(p.Value.Interface)).ToArray()) _records.Remove(pair.Key);
@@ -93,16 +101,16 @@ public sealed class DiscoveryCache
         return result.ToImmutable();
     }
 
-    public ImmutableArray<DnsQuestion> Questions(DateTimeOffset now)
+    public ImmutableArray<DnsQuestion> Questions(DateTimeOffset now, int? interfaceIndex = null)
     {
         Expire(now);
         var result = new Dictionary<string, DnsQuestion>(StringComparer.Ordinal);
         void Add(DnsName name, DnsType type) => result.TryAdd(name.Key + ":" + type, new(name, type));
         Add(DnsProtocol.AirPlay, DnsType.Ptr); Add(DnsProtocol.Raop, DnsType.Ptr);
-        foreach (var service in Services.Take(64))
+        foreach (var service in Services.Where(s => interfaceIndex is null || s.Interface == interfaceIndex).Take(64))
         {
             var instance = service.Record.Target!;
-            // Queries refresh discovered records too, so cache expiry is not tied to unsolicited traffic.
+            // These are dependencies, not a send schedule. MdnsQueryPlanner applies backoff and TTL.
             Add(instance, DnsType.Srv); Add(instance, DnsType.Txt);
             foreach (var srv in Find(service.Interface, instance, DnsType.Srv))
             {

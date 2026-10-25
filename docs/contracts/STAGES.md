@@ -2,6 +2,8 @@
 
 Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skriftligt. Ingen roll får själv utöka ett kontrakt för att kunna sätta godkänt. Stödutfästelser får endast följa verifierad evidens.
 
+Bindande arbetsordning enligt [ADR 0004](../decisions/0004-local-review-before-publication.md): kodbyggaren implementerar/testar/committar lokalt och lämnar arbetsnotis till konduktören. Konduktören skickar till oberoende lokal granskning och förmedlar rättningar tills exakt källa är godkänd. Först därefter skriver kodbyggaren slutlig publiceringshandoff för samma fulla SHA; sedan publicerar konduktören kod och PR till GitHub. Kodbyggaren pushar inte och hanterar inga PR:er. Alla användarfrågor går via konduktören. CI och slutliga etappgater verifieras efter publicering före merge. Varje källändring efter granskning kräver samma lokala loop och ny slutlig handoff före uppdaterad publicering.
+
 ## P00 – produktionskontrakt och samordning
 
 - Ägare: konduktör för dokument, oberoende granskare för prövning.
@@ -17,14 +19,15 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 - Leverans: .NET 10 solution, Core/Application/WPF App, nödvändiga adapterskelett med uttryckligen ej implementerad funktion, tester och Windows-CI. Minimal svensk app öppnas utan automatisk anslutning eller routing. Ingen fejkspeakerlista i normal körning.
 - Kontrakt: PLAT-01, DIST-01 (publish), LIFE-03, LIFE-04 (grund), MEM-01, GOV-01.
 - Acceptans: Release build och relevanta tester gröna, self-contained win-x64-publish genererat och runtimefiler verifierade. Testa volymmatematik och sessionens serialisering/avbrytning med uttryckliga testdubblar. `global.json` anger 10.0.402 med dokumenterad patch-rollforward. CI använder rätt .NET 10 feature-band/SDK för låsningen.
-- Evidens: exakt SDK, restore/build/test/publish-kommandon och exitkoder, CI-länk, filmanifest, inga hemligheter. Distribution på ren maskin kvarstår till P08.
+- Evidens: exakt SDK, restore/build/test/publish-kommandon och exitkoder samt filmanifest lokalt; CI-länk/resultat tillkommer efter konduktörens publicering och krävs före merge. Inga hemligheter. Distribution på ren maskin kvarstår till P08.
 - Tillägg för DELAY-01: förbered validerad 0–1000 ms/5ms-modell och motor-/applikationsgränssnitt för liveändring. Testa gränser/kvantum; verklig audiotillämpning tillhör P05D och får inte påstås klar i P01.
 - Stopp: ej byggbar grund eller otydliga ägargränser. Ingen verklig AirPlay eller tyst laptop får påstås.
 
 ## P02 – upptäckt, verklig inventering och motorbeslut
 
 - Leverans: passiv mDNS/DNS-SD-upptäckt, parsade kapabiliteter, dubblett-/stereogruppsmodell, diagnostikkommando, licens- och motorjämförelse samt ADR med låsta källcommit-ID:n.
-- Kontrakt: DISC-01/02, GROUP-01 (inventering), LIC-01 (motorval).
+- Kontrakt: DISC-01/02, DISC-03/04 (testbar grund), GROUP-01 (inventering), LIC-01 (motorval).
+- Upptäcktsgrund: fristående avbrytbar controller med TimeProvider och max 60 s per omgång; ingen automatisk återstart/minimering. Manuell stopp/omstart och paus/återöppning serialiseras, lyssnare städas, tidigare observationer skiljs från ljudmottagares tillstånd. Förbered en diskret gemensam spinner/omstartsknapp med svenska kommandon; verkliga trayhändelser prövas i P06. Detta får inte ändra ljudsession/RTSP/RTP/PTP/keepalive.
 - Acceptans: riktiga annonser från användarens LAN jämförs med inventeringen. Tyst/felande mottagare visas korrekt och namnen från bilden hårdkodas inte. Inga parkopplingar enbart genom upptäckt. Identitet baseras på annonserade stabila ID:n, inte UI-namn.
 - Motorval ska belägga Windowsbyggbarhet, licens/distribution, autentisering, stereo-/gruppinformation och timing. Om stereo inte kan identifieras sparas konkret blockerare; uppfinn inte ett par från två liknande namn.
 - Bedöm även per-mottagare extra delay LIVE inklusive minskning utan sessionomstart. Startargument för statisk offset räcker inte; dokumentera nödvändigt adapter-/motorarbete och möjliga övergångsbegränsningar.
@@ -64,13 +67,14 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 ## P06 – färdigt Windows-UI och systemfält
 
 - Leverans: svensk mottagarlista med kryssrutor, individuell och gemensam volym, vertikal individuell delaykontroll med 5ms-steg och numeriskt ms-värde, Start/Stop, användbar status/fel, tangentbord/tillgänglighet och systemfält.
-- Kontrakt: MULTI-01 (UI), DELAY-01 (UI), LIFE-01/02/03, UX-01, SRC-02.
+- Kontrakt: MULTI-01 (UI), DELAY-01 (UI), DISC-03/04 (verkliga GUI-/nätverksprov), LIFE-01/02/03, UX-01, SRC-02.
+- Discovery: minimera till systemfält stoppar samtliga discoveryfrågor/lyssnare; öppning får starta en ny 60s-omgång. Ingen automatisk minimering vid timeout. En enda diskret knapp har spinner och stoppa-kommando under sökning, omstartsikon och nytt-60s-kommando när avslutad/pausad, med svenska tooltips/tillgängligt namn. Ingen overlay eller separata stora scan-stop/restartknappar. Verifiera inga scanpaket i minimerat läge, inga dubbla loopar, kvarhållen historisk lista och oförändrat aktivt ljud.
 - Acceptans: minimera gömmer till systemfält, Öppna återvisar samma fönster, krysset avslutar inklusive ägda hjälpprocesser och routing. Ingen autostart/autoanslutning/återanslutning. UI-start utan motor visar ärligt fel/ej tillgängligt. Ingen syntetisk speakerlista som normal körning. UI förblir responsivt under parning, stopp och nätverksfel. DPI/tangentbordsprov på riktig Windowsmiljö.
 
 ## P07 – robusthet, integritet och driftsprov
 
 - Leverans: felinjektion, bounded buffers, diagnostik/export, sanering, resursstädning, återstart från handoff och verifierad kraschåterhämtning.
-- Kontrakt: QUAL-01, OBS-01, SEC-01, ROUTE-02/03, FAIL-01, DELAY-04, MEM-02.
+- Kontrakt: QUAL-01, OBS-01, SEC-01, ROUTE-02/03, FAIL-01, DISC-03/04 (regression), DELAY-04, MEM-02.
 - Acceptans: två timmar verklig musik/multiroom utan oförklarliga avbrott eller drift; nätverksbyte/tapp, sleep/resume, ändrad ljudenhet och krasch hanteras med tydlig status, ingen autoåteranslutning. Loggar innehåller inte hemligheter eller ljud. En ny rollsession återupptar en avgränsad uppgift från filerna.
 
 ## P08 – distributionspaket och slutacceptans
@@ -82,4 +86,6 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 
 ## Gemensam granskningsregel
 
-Rapport per PR-head ska innehålla krav-ID, PASS/FAIL/NOT_APPLICABLE/PENDING_HARDWARE med skäl, själv körda kontroller, full SHA och fynd med fil/rad. `APPROVED` avser bara tilldelad etapp. Ett godkännande av P01 säger inget om att AirPlay redan fungerar.
+Rapport per full lokal käll-SHA ska innehålla granskningsfas, krav-ID, PASS/FAIL/NOT_APPLICABLE/PENDING_CI/PENDING_HARDWARE med skäl, själv körda kontroller och fynd med fil/rad. Lokal granskning avslutas med `APPROVED_FOR_PUBLICATION`, `CHANGES_REQUIRED` eller `BLOCKED`; godkännandet gäller endast källan och öppnar för kodbyggarens efterföljande slutliga handoff. Det stänger inga väntande CI-/hårdvarugater.
+
+Konduktören kontrollerar att publicerad PR-head överensstämmer med denna käll-SHA, review och slutlig handoff. Slutlig etapprapport `APPROVED` kräver tillämplig CI och etappacceptans; väntande krav som aktuell gate kräver får inte kallas godkända. Om källan är oförändrad kan granskaren komplettera gateevidensen i en ny rapport utanför branchen. Om källan ändras krävs ny lokal granskning och därefter slutlig handoff före publicering. Ett käll- eller etappgodkännande av P01 säger inget om verkligt AirPlay-ljud.

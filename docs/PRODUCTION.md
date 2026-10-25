@@ -4,6 +4,10 @@ Version 1.0, 2026-10-25. Produktägare: användaren. Konduktör: huvudchatten. I
 
 Kravrevision 1.1: användarens tillägg om live-justerbar individuell delay är bindande och ingår i P05D som egen PR.
 
+Arbetsordningsrevision 1.2, 2026-10-25: användarens direkta korrigering kräver lokal kodning → konduktör → lokal oberoende granskning/rättningsloop → kodbyggarens slutliga handoff efter källgodkännande → konduktörens GitHub-publicering → CI/etappgater → konduktörens merge. Kodbyggaren publicerar inte. Se [ADR 0004](decisions/0004-local-review-before-publication.md). Tekniska produktkrav och hårdvarugater ändras inte.
+
+Discoveryrevision 1.3, 2026-10-25: ingen nätverksskanning när minimerad; högst 60 sekunder per skanningsomgång, ingen automatisk minimering eller återkommande scan. En gemensam diskret knapp stoppar pågående sökning eller startar en ny omgång. Se DISC-03/04 och [ADR 0005](decisions/0005-bounded-discovery-lifetime.md).
+
 ## 1. Produkt och mål
 
 RoomFlow ska låta användaren skicka allt vanligt uppspelningsljud från Windows 11 x64 till en eller flera AirPlay 2-mottagare på lokalt nätverk. Användaren väljer mottagare med kryssrutor och reglerar volym individuellt och gemensamt. Befintliga HomePod-stereopar ska behålla sin vänster/högerfunktion. Under aktiv överföring ska laptopens egna högtalare vara tysta.
@@ -14,13 +18,13 @@ Varje logisk mottagare, inklusive ett stereopar, får dessutom individuell extra
 
 ## 2. Beslutade användarflöden
 
-1. Användaren startar RoomFlow manuellt. Fönstret visas, nätverket söks, men ingen högtalare ansluts och ljudroutningen ändras inte.
+1. Användaren startar RoomFlow manuellt. Fönstret visas och nätverket söks i högst 60 sekunder, men ingen högtalare ansluts och ljudroutningen ändras inte. Timeout avslutar upptäckten utan att minimera fönstret; listan behålls och märks som tidigare observationer. Ingen automatisk återkommande sökning sker. En diskret gemensam knapp visar spinner medan sökning pågår och klick stoppar; när stoppad/klar visar samma knapp omstartsikon och klick startar en ny 60s-omgång. Tooltip och tillgängligt knapnamn anger aktuellt svenskt kommando. Inga separata stora stopp-/omstartsknappar för discovery eller framträdande overlay.
 2. Tillgängliga mottagare visas med namn, typ, gruppinformation där den faktiskt kan hämtas och aktuell status. Ett HomePod-par exponeras som en logisk stereomottagare när protokollet ger tillräcklig information. Namn från Apple Hem är inte garanterat samma som mDNS-namn.
 3. Användaren kryssar i en eller flera mottagare och trycker Starta. Vid behov visas parkoppling/PIN. Inga externa mottagare kontaktas för parkoppling enbart därför att de upptäckts.
 4. RoomFlow förbereder ljudroutning, bekräftar sessioner och börjar överföra. Lokalt uppspelningsljud ska inte höras samtidigt. Förberedelse får inte förväxlas med aktiv uppspelning.
 5. Varje logisk mottagare har en volymkontroll och ett vertikalt delayreglage 0–1000 ms med 5 ms steg, numeriskt värde och tangentbordsstyrning. Gemensam volym påverkar alla aktivt valda mottagare enligt kontraktet nedan. Delay tillämpas live under musik, även när det minskas.
 6. Stopp avslutar överföring, återställer routing och lämnar appen öppen. Bortkopplade mottagare återansluts endast efter en ny användaråtgärd.
-7. Minimera-knappen gömmer fönstret och ger åtkomst via systemfältet. Öppna från ikonen visar samma fönster. Systemfältsmenyn innehåller Öppna, Stoppa och Avsluta. Ikonen har textbaserad status.
+7. Minimera-knappen gömmer fönstret till systemfältet och stoppar discoveryfrågor, sökloopar och lyssnare. Befintligt ljud och dess nödvändiga RTSP/RTP/PTP/keepalive fortsätter. Öppna från ikonen visar samma fönster och får starta en ny begränsad skanningsomgång. Snabba växlingar får inte skapa dubbla loopar; pausad discovery får inte ge falskt offline för aktiva ljudmottagare. Systemfältsmenyn innehåller Öppna, Stoppa ljud och Avsluta. Ikonen har textbaserad status.
 8. Stängningskrysset avslutar appen och dess ägda hjälpprocesser efter ljudstädning. Det är aldrig en genväg till att gömma appen. Ingen autostart, ingen anslutning vid nästa programstart och ingen automatisk återanslutning i v1.
 
 Lokaliseringsspråk för v1: svenska. Kodidentifierare, tekniska kontrakt och JSON använder engelska för konsekvens. UI ska vara användbart med tangentbord, skärmläsare och Windows skalning 100–200 procent. Fel visas med konkret orsak och återhämtningsåtgärd.
@@ -126,21 +130,25 @@ Dubbelklick på Start ska inte skapa parallella sessioner. Stopp under parning e
 
 Sanningskällornas ordning är: senaste uttryckliga användarinstruktion, sparad kravbas/ADR, aktuell kod+GitHub-status, verifierad evidens, handoff, chattreferat. Motstridigheter ska framgå och rättas i fil innan arbetet fortsätter på fel grund.
 
-Varje etapp har ett ID, kontrakt, ägare, indata, utdata, verifiering och stoppvillkor. Kodbyggaren skriver handoff med branch, full SHA, PR, ändrade krav, kommandon/resultat, vad som faktiskt provats, kvarvarande arbete och nästa steg. Granskaren läser samma kontrakt och verifierar själv i separat checkout.
+Varje etapp har ett ID, kontrakt, ägare, indata, utdata, verifiering och stoppvillkor. Kodbyggaren arbetar helt lokalt och skriver arbetsnotiser med branch, full SHA, ändringar, kommandon/resultat, faktiskt provad funktion och kvarstående arbete. Konduktören lämnar detta till granskaren, som verifierar exakt lokal commit i separat checkout. Kodbyggaren skriver slutlig publiceringshandoff först när konduktören återgett granskarens faktiska källgodkännande; den refererar rapporten och samma fulla SHA utan kodändring. PR kan därför ännu saknas vid denna handoff.
 
 Samordningsfiler lagras i `C:\Git\RoomFlow-Coordination`: `STATE.json`, `journal.md`, `MERGES.md`, `handoffs/`, `reviews/`, `evidence/`, `messages/`. Båda chattarnas ID:n och roller sparas där. En ny session ska kunna återuppta från dessa filer utan att läsa hela tidigare konversationen. Relevanta avslutade handoff-sammanfattningar tas in i nästa PR under `docs/handoffs/`; hemligheter och råa LAN-data stannar lokalt.
 
-Granskning sker mot en bestämd full head-SHA. Konduktören skickar konkreta fynd tillbaka till kodbyggaren, skickar därefter nya head-SHA:n till granskaren och upprepar medan verifierbara framsteg görs. Konduktören hämtar rapporter; roller behöver inte skicka meddelanden mellan varandra. Inget steg kräver att någon kommer ihåg en tidigare muntlig överenskommelse.
+Granskning sker mot en bestämd full lokal head-SHA före GitHub-publicering. Konduktören skickar konkreta fynd tillbaka till kodbyggaren och nya lokala commits till granskaren tills källan godkänts. Kodbyggaren och granskaren lämnar resultat till konduktören samt sparar filer; alla frågor till användaren går enbart via konduktören. Arbetsnotiser sparas under loopen, slutlig publiceringshandoff först efter godkännande. Historiska handoffs/avslag bevaras, men deras äldre kodar-pushroll gäller inte efter revision 1.2.
 
 ## 11. PR/CI och merge
 
 Repo: `mrklintan/RoomFlow`, privat initialt eftersom publiceringslicens inte valts. QuickPlay används enbart för att identifiera personligt konto och påverkas inte. Lokal huvudcheckout: `C:\Git\RoomFlow`. Granskningscheckout: `C:\Git\RoomFlow-Review`.
 
-P00 etablerar dokument, kontrakt och styrning. Initial `main` får en minimal seed-commit för att möjliggöra första PR; det är inte en funktionell etapp. Varje efterföljande etapp får egen branch och PR. Standard är squash merge med borttagen fjärrbranch efter godkänd merge, om inga beroenden hindrar. Konduktören verifierar merge-SHA och uppdaterar ledgern.
+P00 etablerade dokument, kontrakt och styrning med en minimal seed-commit på `main` som historiskt bootstrapundantag. Varje efterföljande etapp får egen lokal branch och, efter källgodkännande samt slutlig handoff, en PR som konduktören skapar. Endast konduktören får pusha, skapa/uppdatera PR och merga. Standard är squash merge med borttagen fjärrbranch efter godkänd merge, om inga beroenden hindrar. Konduktören verifierar merge-SHA och uppdaterar ledgern.
 
 P01 etablerar CI på Windows: SDK-val, restore, Release build, kravtester och self-contained publish. Releaseartefakter innehåller verifierbara checksummor och beroendeförteckning. CI har minsta behörighet; PR-jobb använder inte produktionshemligheter. Lås relevanta paketreferenser och CI-actionversioner. Signering av distributerad binär är en separat tillgänglighetsfråga; osignerat bygge ska tydligt anges och får inte markeras som signerat.
 
-Merge kräver oberoende rapport `APPROVED` för aktuell head och gröna relevanta kontroller. Hårdvarutester som tillhör senare etapp kan stå som kommande; hårdvarubevis som hör till aktuell gate får inte ersättas av mocks. Avgränsade delimplementationer får mergas med uttryckligt dokumenterade begränsningar när etappkontraktet tillåter det, utan att slutproduktens status ändras.
+Lokal källgranskning använder `APPROVED_FOR_PUBLICATION`, `CHANGES_REQUIRED` eller `BLOCKED` och full SHA. `APPROVED_FOR_PUBLICATION` gäller källans lokala granskning inför överföring till det privata repot, inte merge, slutlig etappacceptans eller publik release. CI och verkliga hårdvarugater kan då vara uttryckligen väntande; de får inte markeras godkända. Efter detta godkännande skriver kodbyggaren sin slutliga handoff utanför kodbranchen, med referens till granskningsrapporten och exakt samma SHA. Konduktören verifierar båda före push/PR.
+
+CI körs efter denna publicering och är en ytterligare kontroll. Merge kräver slutlig oberoende rapport `APPROVED` för samma aktuella head, gröna relevanta CI-kontroller och uppfyllda etappgater. Om CI eller senare verifiering kräver källändring återgår arbetet till lokal kodning → konduktör → omgranskning → nytt källgodkännande → ny slutlig handoff innan konduktören publicerar den nya headen. Även dokumentation och genererad beroendelåsning omfattas. Slutlig review/handoff får inte själv ändra källcommitten.
+
+Hårdvarutester som tillhör senare etapp kan stå som kommande; hårdvarubevis som hör till aktuell gate får inte ersättas av mocks. Avgränsade delimplementationer får mergas med uttryckligt dokumenterade begränsningar endast när etappkontraktet redan tillåter det, utan att slutproduktens status ändras. Källgodkännande sänker inga stereo-, multiroom-, live-delay-, routing- eller slutacceptanskrav.
 
 ## 12. Kvalitet och verifiering
 

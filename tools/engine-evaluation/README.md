@@ -14,6 +14,9 @@ research job: `evidence/result.json` records the **actual buildExitCode** and lo
 Candidate failure is a useful recorded result. Failure to acquire the pinned toolchain or lock is a
 workflow failure. No output binary is distributed by this workflow.
 
-Current status: prepared, **not run**. Push/PR awaits direct approval following an automatic approval
-review rejection. No generated OpenAir lock or native build result exists yet. Do not close the engine
+Current status: prepared, **not run**. Under ADR 0004, the coder works locally only. The conductor
+publishes after independent local source approval and the coder's subsequent final handoff for the
+same full commit. Earlier coder-push requests/rejections are historical. A generated lockfile returns
+through local implementation, independent review and a new final handoff before the conductor updates
+GitHub. No generated OpenAir lock or native build result exists yet. Do not close the engine
 build gate until the above capture, pin, rerun and interpretation steps have been completed.

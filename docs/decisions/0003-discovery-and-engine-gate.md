@@ -43,8 +43,11 @@ FDK-AAC måste granskas före paketbeslut. Hjälpprocess är inte i sig ett lice
 
 Det avgränsade Windows-CI-experimentet har förberetts med Rust 1.99.1, källcommit-pinning och
 `cargo build --locked`. OpenAir saknar upstream lockfile och behöver en tydligt märkt bootstrapkörning,
-vars lockfile sedan ska sparas och användas vid slutlig körning. CI väntar på direkt pushgodkännande
-efter automatisk granskningsspärr; ingen körning eller kandidatframgång påstås. Resultatfilens
+vars lockfile sedan ska sparas och användas vid slutlig körning. CI väntar på lokal oberoende
+källapproval, kodbyggarens efterföljande slutliga handoff och konduktörens publicering enligt ADR 0004.
+Tidigare pushavslag och den äldre kodbyggar-pushrollen är historik; kodbyggaren publicerar inte.
+En genererad lockfile kräver ny lokal commit, review och slutlig handoff före konduktörens uppdatering.
+Ingen körning eller kandidatframgång påstås. Resultatfilens
 buildExitCode, inte experimentjobbets gröna status, avgör om motorn byggde.
 
 Före P03 behövs verifierat Windowsbygge, godtagbar licens-/adapterplan, vald stereotransport och färsk

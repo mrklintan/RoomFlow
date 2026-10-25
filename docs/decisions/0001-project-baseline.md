@@ -2,6 +2,8 @@
 
 Datum: 2026-10-25. Status: beslutad genom användarens svar; motorval och distributionslicens kvarstår.
 
+Arbetsordningen preciseras och äldre motstridiga rollregler ersätts av [ADR 0004](0004-local-review-before-publication.md): lokal granskning före kodbyggarens slutliga handoff, därefter enbart konduktörens GitHub-publicering och merge med tillämpliga gater.
+
 ## Beslut
 
 - Eget projekt RoomFlow under C:\Git och personliga GitHub-kontot mrklintan, separat från QuickPlay.

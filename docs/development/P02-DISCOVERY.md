@@ -12,11 +12,15 @@ inte delas eller läggas i repo/CI. Standardexporten ersätter alla sådana vär
 och gruppvärden, med alias som bara gäller i den rapporten. Okända TXT-nycklar och deras värden utelämnas.
 Grupprelationer och kända fältnamn behålls. Rapporten laddas aldrig upp av programmet.
 
-Kommandot accepterar 3–120 sekunder; Ctrl+C avbryter och sparar aktuell observation. Exit 0 betyder
+Kommandot accepterar 3–60 sekunder; Ctrl+C avbryter och sparar aktuell observation. Exit 0 betyder
 att skanning/export slutfördes med något anslutet mDNS-gränssnitt, inte ljudstöd. 2 = argument, 3 =
 transport/gränssnitt, 4 = exportfel. Kontrollera statistik för bortfall, fel och kapacitetsgräns även vid 0.
 
-Appen använder samma verkliga upptäckt vid start. Listan visar annonserade logiska mottagare och
+Appen använder samma verkliga upptäckt vid start, med separat ReceiverDiscoveryController och 60s-deadline.
+En diskret gemensam knapp visar spinner/stopp under scan och omstartsikon/ny-60s när avslutad. Ingen
+automatisk minimering eller återkommande scan. Paus/timeout behåller listan märkt som tidigare observationer;
+manuell omstart börjar en färsk lista. P06 kopplar verkliga trayhändelser till den testbara Pause/Resume-vägen.
+Aktivt ljud har separat livscykel och påverkas inte av discoverykommandon. Listan visar annonserade logiska mottagare och
 osäker gruppstatus, utan sparat val eller ljudanslutning. Start/Stop är fortsatt inaktiva eftersom
 motorintegration inte ingår i P02. Stängning avbryter discovery och städar sockets; slutligt UI/systemfält
 tillhör P06. Mottagaruppgifter får inte hårdkodas från den enskilda inventeringen.
@@ -24,17 +28,26 @@ tillhör P06. Mottagaruppgifter får inte hårdkodas från den enskilda inventer
 ## Gränser och beteende
 
 - UDP IPv4 224.0.0.251 och IPv6 ff02::fb:5353 på aktiva multicastadaptrar. IPv6 link-local får scope-ID.
-  DNS-frågor skickas var tredje sekund i högst 16 frågors paket. Inga brandväggsändringar sker.
+  Adapterkontroll varje sekund skickar inga frågor. Första frågan fördröjs slumpmässigt 20–120 ms.
+  Frågeplaneraren använder initial fråga och exponentiell
+  retry 1, 2, 4 … högst 3600 s för browse/obesvarade beroenden, separat från appens 60s-maxgräns.
+  Färska kompletta poster återfrågas inte som beroenden förrän TTL-förnyelse vid 80/85/90/95 procent
+  med 0–2 procent jitter. Known answers med minst halva ursprunglig TTL kvar följer relevanta frågor,
+  med återstående TTL och utan cache-flush; långa svarlistor använder TC-markerade fortsättningspaket.
+  Inga brandväggsändringar sker.
 - Högst 9000 bytes/datagram, 128 resource records, 32 inkommande frågor, 255 bytes expanderat namn,
   128 kompressionssteg, 4096 bytes/64 TXT-nycklar. Strikt UTF-8 i namn, binära TXT-värden kodas lokalt.
   Första TXT-nyckeln vinner vid case-insensitive dubbletter enligt DNS-SD.
 - Högst 256 väntande datagram, 2048 cacheposter, 256 projekterade serviceannonser. Begränsningar
-  redovisas i statistik. Högst 256 utgående frågor per sökcykel. TTL begränsas till ett dygn.
+  redovisas i statistik. Högst 256 frågebatcher per planeringsvarv, 16 adaptrar och 256 beroenden per
+  adapter; högst 4096 retrytillstånd och 2048 RR-förnyelsetillstånd. TTL begränsas till ett dygn.
 - Cachen kräver komplett PTR→SRV→TXT→A/AAAA och behåller varje adapters data separat. TTL/borttagning
   innebär att offlineenheter kan kvarstå tills deras annonser löper ut. Förlust av adapter tas bort inom
-  nästa tresekunderscykel. Ingen reachability/ping/RTSP används för att hävda aktiv ljudtillgänglighet.
+  nästa adapterkontroll inom en sekund under scan. Ändrad adapter/adresssignatur rensar gammal cache
+  och retryplan, och gamla köade paket filtreras med nätverksrevision. Ingen reachability/ping/RTSP
+  används för att hävda aktiv ljudtillgänglighet. Under paus är listan historisk, inte ett offlinetest.
 - Implementationen är en begränsad tjänstebrowser, inte en full Bonjour-responder: ingen registrering,
-  legacy-unicast-DNS, known-answer suppression, konfliktannonsering eller subtype-browsing. Trunkerade,
+  legacy-unicast-DNS, konfliktannonsering eller subtype-browsing. Known-Answer Suppression ingår. Trunkerade,
   överstora eller ogiltiga svar avvisas. Normala inkommande frågor räknas separat som IgnoredQueries.
 - Bits 40/41 och tsid/gid är reverse-engineerade annonsuppgifter. Fält eller två matchande modeller
   garanterar inte stöd; osäkra identiteter och konflikter förblir uttryckliga.

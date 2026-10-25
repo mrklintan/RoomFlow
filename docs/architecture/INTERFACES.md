@@ -35,6 +35,21 @@ som supportexport; `DiscoveryReport.Sanitize` producerar en separat positivt fil
 | IDiagnostics | Bounded logg, sanerad manuell export | Inget ljudinnehåll, hemligheter eller dold uppladdning |
 | IReceiverDelayController | ReceiverId, requested offset, observed applied offset | Senaste målvärde gäller, begränsade köer/buffertar, kontinuerlig övergång vid ökning och minskning; ändrar inte andra mottagares offset |
 
+## Upptäcktens separata livscykel
+
+DISC-03/04: `ReceiverDiscoveryController` i Application äger en separat discovery-CTS, TimeProvider/deadline
+och serialiserade Resume/Pause/Toggle/Dispose. Ett startat varv får högst 60 s. Paus/timeout avbryter iteratorn
+och väntar på socketstädning; det genererar inte syntetiska Removed/offline-händelser. Observerad lista behålls
+med historisk status. En ny omgång börjar från en färsk observation. Controller/VM får inte skriva över aktiva
+ljudmottagares sessionstillstånd när discovery är pausad eller återstartas. Ljudsession, RTP/PTP/RTSP och
+keepalive har eget ägarskap och cancellation; discovery-stop är inte ISessionCoordinator.Stop.
+
+P02:s VM använder controllern och en gemensam scan-knapp. P06 kopplar verkliga minimera/öppna-händelser
+till Pause/Resume och verifierar paketfrånvaro under minimering. Timeout minimerar aldrig fönstret och
+startar inte om scan. Svenska tooltip/automation-namn följer knappen; snabb manuell/visibility-växling
+får inte öppna samtidiga lyssnare. Se ADR 0005. Transportens adapterkontroll är separat från frågeplanering;
+MdnsQueryPlanner använder backoff, TTL-förnyelse och Known-Answer Suppression enligt RFC 6762.
+
 ## Processgräns om native motor används
 
 Versionssatt JSON/pipe-protokoll för kommandon/händelser, separerat från binär ljudtransport. Handshake ska ange protokollversion, motorversion, capabilities och PID. Förberedelse, streaming och avslut ska ha separata bekräftelser. Hela JSON-raden får inte växa obundet. Använd användarbunden named pipe med begränsad ACL; ingen oskyddad TCP-kontrollport mot nätet. Hemligheter får inte passera på kommandoraden.

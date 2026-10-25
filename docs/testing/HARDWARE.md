@@ -58,6 +58,14 @@ Musikprovet är inte tillräckligt för L/R-verifikation. Använd en egen kort, 
 
 ## H05 – GUI och livscykel (P06)
 
+DISC-03/04: fånga lokalt en avgränsad discovery-paketspårning utan rådata i GitHub. Under aktivt ljud,
+minimera till systemfält och kontrollera att discoveryfrågor/lyssnare stannat medan nödvändig ljudtrafik
+och hörbart ljud fortsätter. Öppna och kontrollera en ny omgång om högst 60 s. Låt timeout passera med
+fönstret öppet: fönstret ska förbli öppet, sökningen stanna, listan behållas och visas som tidigare observation.
+Verifiera samma diskreta knapps spinner/stopp och omstartsikon/ny-60s, svenska tooltips/automation-namn
+och tangentbord. Prova snabba klick/minimera/öppna utan dubbla lyssnare eller falskt offline för aktiva
+ljudmottagare. Ingen automatisk scan efter timeout. Upprepa som P07-regression; mocks räcker inte här.
+
 Minimera, Öppna från ikon, Stoppa från ikon, krysset och Avsluta prövas under verklig streaming. Efter Close: inget kvarvarande huvudprogram, ingen övergiven ikon, inga onödiga hjälpprocesser, återställd routing. Starta om appen och verifiera att ingen mottagare återansluts. Prova tangentbord och 100/150/200% skalning.
 
 ## H06 – drift och paket (P07/P08)

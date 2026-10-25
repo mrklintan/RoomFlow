@@ -6,16 +6,21 @@ using System.Threading.Channels;
 
 namespace RoomFlow.AirPlay.Discovery;
 
-public sealed record DiscoveryDatagram(int InterfaceIndex, byte[] Bytes);
+public sealed record DiscoveryDatagram(int InterfaceIndex, byte[] Bytes)
+{
+    public long NetworkRevision { get; init; }
+}
 public sealed record TransportStatus(int JoinedInterfaces, long Received, long Dropped, long Errors)
 {
     public ImmutableArray<int> ActiveInterfaces { get; init; } = [];
+    public long NetworkRevision { get; init; }
 }
 
 public interface IMdnsTransport : IAsyncDisposable
 {
     IEnumerable<DiscoveryDatagram> Drain(int maximum);
-    Task QueryAsync(ImmutableArray<DnsQuestion> questions, CancellationToken cancellationToken);
+    void RefreshInterfaces(CancellationToken cancellationToken);
+    Task QueryAsync(DnsQueryBatch batch, CancellationToken cancellationToken);
     TransportStatus Status { get; }
 }
 
@@ -36,8 +41,10 @@ public sealed class MdnsTransport : IMdnsTransport
     private long _received, _dropped, _errors;
     private int _joined;
     private ImmutableArray<int> _activeInterfaces = [];
+    private string _networkSignature = "";
+    private long _networkRevision;
     public TransportStatus Status => new(Volatile.Read(ref _joined), Interlocked.Read(ref _received), Interlocked.Read(ref _dropped), Interlocked.Read(ref _errors))
-    { ActiveInterfaces = _activeInterfaces };
+    { ActiveInterfaces = _activeInterfaces, NetworkRevision = Interlocked.Read(ref _networkRevision) };
 
     public MdnsTransport()
     {
@@ -81,7 +88,8 @@ public sealed class MdnsTransport : IMdnsTransport
                     result.ReceivedBytes > DnsProtocol.MaximumDatagramBytes || (result.SocketFlags & SocketFlags.Truncated) != 0)
                 { Interlocked.Increment(ref _dropped); continue; }
                 Interlocked.Increment(ref _received);
-                if (!_inbox.Writer.TryWrite(new(result.PacketInformation.Interface, buffer[..result.ReceivedBytes]))) Interlocked.Increment(ref _dropped);
+                if (!_inbox.Writer.TryWrite(new(result.PacketInformation.Interface, buffer[..result.ReceivedBytes])
+                    { NetworkRevision = Interlocked.Read(ref _networkRevision) })) Interlocked.Increment(ref _dropped);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -116,10 +124,11 @@ public sealed class MdnsTransport : IMdnsTransport
         return result;
     }
 
-    public async Task QueryAsync(ImmutableArray<DnsQuestion> questions, CancellationToken cancellationToken)
+    public void RefreshInterfaces(CancellationToken cancellationToken)
     {
         int joined = 0;
         var active = ImmutableHashSet.CreateBuilder<int>();
+        var signatures = new List<string>();
         if (_listeners.All(l => l.Receive.IsCompleted))
             throw new RoomFlow.Core.RoomFlowException(RoomFlow.Core.ErrorCode.DiscoveryUnavailable, "mDNS-lyssningen har stoppats.");
         foreach (var listener in _listeners)
@@ -130,6 +139,7 @@ public sealed class MdnsTransport : IMdnsTransport
             var level = v4 ? SocketOptionLevel.IP : SocketOptionLevel.IPv6;
             IPAddress multicast = IPAddress.Parse(v4 ? "224.0.0.251" : "ff02::fb");
             var current = Interfaces(socket.AddressFamily);
+            signatures.AddRange(current.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => socket.AddressFamily + ":" + p.Key + ":" + p.Value.LocalAddress));
             foreach (var old in listener.Memberships.Where(p => !current.ContainsKey(p.Key)).ToArray())
             {
                 try { socket.SetSocketOption(level, SocketOptionName.DropMembership,
@@ -148,11 +158,6 @@ public sealed class MdnsTransport : IMdnsTransport
                             v4 ? new MulticastOption(multicast, nic.LocalAddress) : new IPv6MulticastOption(multicast, nic.Index));
                         listener.Memberships.Add(key, nic);
                     }
-                    if (v4) socket.SetSocketOption(level, SocketOptionName.MulticastInterface, nic.LocalAddress.GetAddressBytes());
-                    else socket.SetSocketOption(level, SocketOptionName.MulticastInterface, nic.Index);
-                    var destination = new IPEndPoint(v4 ? multicast : new IPAddress(multicast.GetAddressBytes(), nic.Index), 5353);
-                    foreach (var batch in questions.Chunk(16))
-                        await socket.SendToAsync(DnsProtocol.Query(batch), SocketFlags.None, destination, cancellationToken).ConfigureAwait(false);
                 }
                 catch (SocketException) { Interlocked.Increment(ref _errors); }
             }
@@ -160,7 +165,33 @@ public sealed class MdnsTransport : IMdnsTransport
             active.UnionWith(listener.Memberships.Values.Select(m => m.Index));
         }
         _activeInterfaces = active.ToImmutableArray();
+        string signature = string.Join('|', signatures);
+        if (_networkSignature != signature) { _networkSignature = signature; Interlocked.Increment(ref _networkRevision); }
         Volatile.Write(ref _joined, joined);
+    }
+
+    public async Task QueryAsync(DnsQueryBatch batch, CancellationToken cancellationToken)
+    {
+        var packets = DnsProtocol.QueryPackets(batch.Questions, batch.KnownAnswers);
+        foreach (var listener in _listeners.Where(l => !l.Receive.IsCompleted))
+        {
+            var socket = listener.Socket;
+            bool v4 = socket.AddressFamily == AddressFamily.InterNetwork;
+            var level = v4 ? SocketOptionLevel.IP : SocketOptionLevel.IPv6;
+            IPAddress multicast = IPAddress.Parse(v4 ? "224.0.0.251" : "ff02::fb");
+            foreach (var nic in listener.Memberships.Values.Where(m => m.Index == batch.InterfaceIndex))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (v4) socket.SetSocketOption(level, SocketOptionName.MulticastInterface, nic.LocalAddress.GetAddressBytes());
+                    else socket.SetSocketOption(level, SocketOptionName.MulticastInterface, nic.Index);
+                    var destination = new IPEndPoint(v4 ? multicast : new IPAddress(multicast.GetAddressBytes(), nic.Index), 5353);
+                    foreach (byte[] packet in packets) await socket.SendToAsync(packet, SocketFlags.None, destination, cancellationToken).ConfigureAwait(false);
+                }
+                catch (SocketException) { Interlocked.Increment(ref _errors); }
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()

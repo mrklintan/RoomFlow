@@ -4,7 +4,7 @@ using RoomFlow.Core;
 
 if (args.Length == 0 || args[0] != "scan")
 {
-    Console.WriteLine("RoomFlow.Diagnostics scan [--seconds 3..120] --output SANITIZED.json [--raw-output LOCAL-NEW-FILE.json]");
+    Console.WriteLine("RoomFlow.Diagnostics scan [--seconds 3..60] --output SANITIZED.json [--raw-output LOCAL-NEW-FILE.json]");
     return 2;
 }
 int seconds = 15;
@@ -23,12 +23,12 @@ try
             default: throw new ArgumentException();
         }
     }
-    if (seconds is < 3 or > 120 || output is null || File.Exists(output) ||
+    if (seconds is < 3 or > 60 || output is null || File.Exists(output) ||
         !Directory.Exists(Path.GetDirectoryName(output)) || StringComparer.OrdinalIgnoreCase.Equals(output, raw)) throw new ArgumentException();
 }
 catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or IOException or UnauthorizedAccessException)
 {
-    Console.Error.WriteLine("Ogiltiga argument. Välj 3–120 sekunder och nya utdatafiler i befintliga mappar. Rådata måste ligga utanför Git och länkar.");
+    Console.Error.WriteLine("Ogiltiga argument. Välj 3–60 sekunder och nya utdatafiler i befintliga mappar. Rådata måste ligga utanför Git och länkar.");
     return 2;
 }
 
