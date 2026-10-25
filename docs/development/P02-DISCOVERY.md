@@ -59,3 +59,27 @@ WPF-start/stängning. Windows-CI hoppar över GUI-provet. Nya syntetiska tester 
 kompression/bounds/fuzz, TTL/goodbye/flush, adaptergränser, IP-scope, deduplicering, grupper, export och
 avbrytning. De är automatiska kodbevis. Det separata [LAN-underlaget](../testing/P02-INVENTORY.md)
 är discoverybevis. Inget av dessa är ljud- eller användarlyssningsbevis.
+
+## Fast lokal körsökväg för smokeprov
+
+Varje publicering och dess evidens behålls i `artifacts/validation-<UTC>/`. Smoke-App startar däremot
+alltid från `artifacts/run/win-x64/RoomFlow.App.exe` i respektive checkout: kodbyggarens fasta sökväg
+är `C:\Git\RoomFlow\artifacts\run\win-x64\RoomFlow.App.exe`, granskarens motsvarighet ligger under
+`C:\Git\RoomFlow-Review`. Diagnostikappens apphost ligger fortsatt i
+`tools/diagnostics/bin/Release/net10.0/RoomFlow.Diagnostics.exe`. Starta inte manuellt från nya
+tidsstämplade publishmappar; Windows programspecifika brandväggsregler följer den exakta exe-sökvägen.
+
+Smoke-scriptet tar ett exklusivt fillås för staging och hela appkörningen. En redan körande RoomFlow
+från samma checkout stoppar provet utan att processen dödas. Den verifierade publishfilförteckningen
+kontrolleras mot källa och staging med exakt antal, sökväg, längd och SHA-256. Gamla runfiler rensas
+endast i den fasta runmappen; omdirigeringar och sökvägar utanför den avvisas. Appen startas först efter
+godkända hashkontroller. Tidigare evidens skrivs inte över. `smoke-staging.json` kopplar käll-SHA,
+ursprungligt publishpaket, manifesthash, runpath och exe-hash; `app-smoke.json` anger faktiskt startad
+exe. Om staging eller kontroll misslyckas startas inget program.
+
+`Test-SmokeStaging.ps1` ingår i Validate, även i CI. Dess syntetiska fixturer kör bara `-StageOnly`:
+korrekt kopia, gamla filer, ändrad fil, extra fil, path traversal, parallellt lås och oföränderlig
+evidens. Detta öppnar inga sockets och är aldrig app-/hårdvarubevis. Det riktiga WPF-provet körs
+separat lokalt. Scriptet ändrar inga brandväggsregler, nätverksprofiler eller Windowsnotiser och
+skapar ingen generell regel för dotnet.exe. Den fasta sökvägen undanröjer byte av programidentitet
+mellan prov; den garanterar inte nätverksåtkomst utan relevanta användarstyrda regler.

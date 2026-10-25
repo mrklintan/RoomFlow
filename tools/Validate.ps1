@@ -32,9 +32,10 @@ try {
         '-r', 'win-x64', '--self-contained', 'true', '--no-restore', '--output', $publish)
     Invoke-Dotnet 'packages' @('list', 'RoomFlow.slnx', 'package', '--include-transitive', '--format', 'json', '--no-restore')
     & (Join-Path $PSScriptRoot 'Verify-Publish.ps1') -PublishPath $publish -EvidencePath $evidence
-    if (-not $SkipAppSmoke) { & (Join-Path $PSScriptRoot 'Smoke-App.ps1') -PublishPath $publish -EvidencePath $evidence }
     $commit = (& git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Unable to record source commit.' }
+    & (Join-Path $PSScriptRoot 'Test-SmokeStaging.ps1') -EvidencePath $evidence
+    if (-not $SkipAppSmoke) { & (Join-Path $PSScriptRoot 'Smoke-App.ps1') -PublishPath $publish -EvidencePath $evidence -SourceCommit $commit }
     $dirty = [bool](& git status --porcelain)
     [ordered]@{ sourceCommit = $commit; dirtyWorkingTree = $dirty; sdk = $sdk; runPath = $runRoot;
         utc = [DateTime]::UtcNow.ToString('o'); appSmokeSkipped = [bool]$SkipAppSmoke;
