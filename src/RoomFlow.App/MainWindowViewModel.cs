@@ -32,19 +32,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         _health = HealthAsync();
     }
 
-    private Task NewObservationAsync() => System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+    private Task NewObservationAsync(DiscoveryDelivery delivery) => System.Windows.Application.Current.Dispatcher.InvokeAsync(() => delivery.TryApply(() =>
     {
         // A resumed observation starts fresh. This list does not own any active audio receiver state.
         _physical.Clear(); Receivers.Clear();
-    }).Task;
+    }), System.Windows.Threading.DispatcherPriority.Normal, delivery.CancellationToken).Task;
 
-    private Task OnDiscoveryChangeAsync(DiscoveryChange change) => System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+    private Task OnDiscoveryChangeAsync(DiscoveryChange change, DiscoveryDelivery delivery) => System.Windows.Application.Current.Dispatcher.InvokeAsync(() => delivery.TryApply(() =>
     {
         if (change.Kind == DiscoveryChangeKind.Removed) _physical.Remove(change.Receiver.Id);
         else _physical[change.Receiver.Id] = change.Receiver;
         Receivers.Clear();
         foreach (var receiver in ReceiverProjection.Logical(_physical.Values)) Receivers.Add(receiver);
-    }).Task;
+    }), System.Windows.Threading.DispatcherPriority.Normal, delivery.CancellationToken).Task;
 
     // P06 wires actual tray visibility events to this independent lifetime; audio must keep running.
     public Task SetDiscoveryVisibleAsync(bool visible) => visible ? _discoveryLife.ResumeAsync() : _discoveryLife.PauseAsync();
@@ -87,8 +87,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public async Task CloseAsync()
     {
         await _shutdown.CancelAsync();
-        await _startDiscovery;
         await _discoveryLife.DisposeAsync();
+        await _startDiscovery;
         await _health;
         _shutdown.Dispose();
         await _coordinator.CloseAsync();

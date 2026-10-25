@@ -25,6 +25,13 @@ osäker gruppstatus, utan sparat val eller ljudanslutning. Start/Stop är fortsa
 motorintegration inte ingår i P02. Stängning avbryter discovery och städar sockets; slutligt UI/systemfält
 tillhör P06. Mottagaruppgifter får inte hårdkodas från den enskilda inventeringen.
 
+Fördröjd UI-leverans får inte fördröja paus, 60s-deadline eller avslut. Controller väntar avbrytbart
+både på ny observationslista och på ändringsleverans. Dispatcher får omgångens cancellation-token;
+listmutationer sker dessutom via dess DiscoveryDelivery.TryApply, som avvisar sena uppdateringar
+från avslutade omgångar. Callbacken ska bara köa arbete och returnera sin Task utan blockerande
+väntan; mutationens korta synkrona del får inte anropa controllerkommandon. Se ADR 0005 och
+DiscoveryDeliveryTests för syntetiska regressioner av R02, inklusive sen listnollställning.
+
 ## Gränser och beteende
 
 - UDP IPv4 224.0.0.251 och IPv6 ff02::fb:5353 på aktiva multicastadaptrar. IPv6 link-local får scope-ID.

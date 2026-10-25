@@ -17,7 +17,7 @@ public sealed class DiscoveryLifetimeTests
         var before = audio.Calls.ToArray();
         var active = session.Snapshot.Active;
         var clock = new ManualTime(); var source = new DiscoveryFake();
-        await using var controller = new ReceiverDiscoveryController(source, _ => Task.CompletedTask, timeProvider: clock);
+        await using var controller = new ReceiverDiscoveryController(source, (_, _) => Task.CompletedTask, timeProvider: clock);
         await controller.ResumeAsync(); await controller.PauseAsync(); await controller.ResumeAsync();
         clock.Advance(TimeSpan.FromSeconds(60)); await Until(() => controller.State == DiscoveryRunState.Completed);
         await controller.ToggleAsync(); await controller.ToggleAsync();
@@ -29,7 +29,7 @@ public sealed class DiscoveryLifetimeTests
     public async Task DISC04_StopsAtSixtySecondsRetainsObservationAndNeverRestartsItself()
     {
         var clock = new ManualTime(); var source = new DiscoveryFake(); var observed = new ConcurrentQueue<DiscoveryChange>();
-        await using var controller = new ReceiverDiscoveryController(source, c => { observed.Enqueue(c); return Task.CompletedTask; }, timeProvider: clock);
+        await using var controller = new ReceiverDiscoveryController(source, (c, delivery) => { delivery.TryApply(() => observed.Enqueue(c)); return Task.CompletedTask; }, timeProvider: clock);
         await controller.ResumeAsync(); Assert.Equal(1, source.Active);
         clock.Advance(TimeSpan.FromSeconds(59)); Assert.Equal(DiscoveryRunState.Running, controller.State);
         await controller.ResumeAsync(); // Idempotent; must not extend the current deadline.
@@ -47,8 +47,8 @@ public sealed class DiscoveryLifetimeTests
     {
         var clock = new ManualTime(); var source = new DiscoveryFake(); int snapshots = 0;
         var observed = new ConcurrentQueue<DiscoveryChange>();
-        await using var controller = new ReceiverDiscoveryController(source, c => { observed.Enqueue(c); return Task.CompletedTask; },
-            () => { snapshots++; return Task.CompletedTask; }, clock);
+        await using var controller = new ReceiverDiscoveryController(source, (c, delivery) => { delivery.TryApply(() => observed.Enqueue(c)); return Task.CompletedTask; },
+            delivery => { delivery.TryApply(() => snapshots++); return Task.CompletedTask; }, clock);
         await controller.ResumeAsync(); clock.Advance(TimeSpan.FromSeconds(10)); await controller.PauseAsync();
         Assert.Equal(DiscoveryRunState.Paused, controller.State); Assert.Equal(0, source.Active);
         clock.Advance(TimeSpan.FromMinutes(5)); Assert.Equal(1, source.Starts); Assert.Single(observed);
@@ -61,7 +61,7 @@ public sealed class DiscoveryLifetimeTests
     public async Task DISC04_RapidToggleAndVisibilityChangesNeverOverlapWatchers()
     {
         var source = new DiscoveryFake(); var clock = new ManualTime();
-        var controller = new ReceiverDiscoveryController(source, _ => Task.CompletedTask, timeProvider: clock);
+        var controller = new ReceiverDiscoveryController(source, (_, _) => Task.CompletedTask, timeProvider: clock);
         await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => controller.ToggleAsync()));
         Assert.Equal(DiscoveryRunState.Paused, controller.State); Assert.Equal(10, source.Starts);
         await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => controller.ResumeAsync()));
@@ -92,7 +92,7 @@ public sealed class DiscoveryLifetimeTests
             finally { Active--; Disposed++; }
         }
     }
-    private sealed class ManualTime : TimeProvider
+    internal sealed class ManualTime : TimeProvider
     {
         private DateTimeOffset _now = DateTimeOffset.UnixEpoch;
         private readonly List<ManualTimer> _timers = [];

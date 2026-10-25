@@ -15,6 +15,17 @@ cancellation och serialisering. Pause/timeout måste avsluta den asynkrona disco
 lyssnare. Snabba klick/visibility-växlingar får inte ge parallella sökningar. Idempotent Resume under pågående
 omgång förlänger inte dess deadline. Efter timeout krävs manuell omstart eller faktisk återöppning.
 
+UI-leverans får inte hålla iteratorn eller kommandolåset kvar vid paus, deadline eller avslut. Även
+listans nollställning inför en ny omgång ingår i samma avbrytbara livscykel. Varje omgång ger sin
+egen DiscoveryDelivery: köade Dispatcher-anrop använder dess cancellation-token och gör alla
+liständringar genom TryApply på UI-tråden. Vid cancellation eller återkallad leverans avvisas
+uppdateringen, också om den gamla callbacken släpps först efter en ny omgång. TryApply omfattar
+enbart korta synkrona listmutationer, aldrig väntan, I/O eller controllerkommandon. Controllern kan
+sluta invänta en leverans, städa transporten och observera ett eventuellt sent callbackfel separat.
+En ny omgång startar först när föregående iterator städats. Deterministiska R02-regressioner med
+verklig controller/discovery och syntetisk transport prövar blockerad leverans, sen mutation,
+paus/deadline/avslut och en oberoende aktiv testljudsession; inga sockets eller ljud används där.
+
 Paus och timeout behåller tidigare observerad lista och visar att den är historisk. De skickar inga falska
 Removed/offline-signaler. En ny scan bygger en färsk observationslista, separat från aktiva ljudmottagare.
 Upptäckten äger aldrig ljudsessionen: aktiv RTP, RTSP, PTP och nödvändig keepalive fortsätter. Scan-stop,

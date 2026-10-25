@@ -6,7 +6,8 @@ public enum DiscoveryRunState { Paused, Running, Completed, Faulted, Closed }
 
 /// <summary>Owns discovery only. Pausing disposes its listeners; no audio/session service is referenced.</summary>
 public sealed class ReceiverDiscoveryController(IReceiverDiscovery discovery,
-    Func<DiscoveryChange, Task> onChange, Func<Task>? onNewObservation = null, TimeProvider? timeProvider = null) : IAsyncDisposable
+    Func<DiscoveryChange, DiscoveryDelivery, Task> onChange,
+    Func<DiscoveryDelivery, Task>? onNewObservation = null, TimeProvider? timeProvider = null) : IAsyncDisposable
 {
     public static TimeSpan ScanDuration { get; } = TimeSpan.FromSeconds(60);
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -48,11 +49,12 @@ public sealed class ReceiverDiscoveryController(IReceiverDiscovery discovery,
     private async Task StartRunAsync()
     {
         await StopRunAsync().ConfigureAwait(false);
-        if (onNewObservation is not null) await onNewObservation().ConfigureAwait(false);
         _stopRequested = false;
         _cancel = new(ScanDuration, _time);
         Volatile.Write(ref _state, (int)DiscoveryRunState.Running);
-        _run = ConsumeAsync(_cancel.Token);
+        // Queued UI initialization belongs to the run, not to the command gate. Pause/Close must
+        // be able to cancel it even before discovery has opened a transport.
+        _run = ConsumeAsync(new DiscoveryDelivery(_cancel.Token));
     }
 
     public async Task PauseAsync()
@@ -67,14 +69,17 @@ public sealed class ReceiverDiscoveryController(IReceiverDiscovery discovery,
         finally { _gate.Release(); }
     }
 
-    private async Task ConsumeAsync(CancellationToken token)
+    private async Task ConsumeAsync(DiscoveryDelivery delivery)
     {
+        var token = delivery.CancellationToken;
         try
         {
+            if (onNewObservation is not null)
+                await DeliverAsync(onNewObservation(delivery), token).ConfigureAwait(false);
             await foreach (var change in discovery.WatchAsync(token).ConfigureAwait(false))
             {
                 token.ThrowIfCancellationRequested();
-                await onChange(change).ConfigureAwait(false);
+                await DeliverAsync(onChange(change, delivery), token).ConfigureAwait(false);
             }
             if (!token.IsCancellationRequested) Volatile.Write(ref _state, (int)DiscoveryRunState.Faulted);
         }
@@ -86,8 +91,24 @@ public sealed class ReceiverDiscoveryController(IReceiverDiscovery discovery,
         }
         finally
         {
+            // Also reject queued writes on natural completion/fault, where the token may not be
+            // cancelled. No subsequent run starts until this run and its iterator have finished.
+            delivery.Revoke();
             if (token.IsCancellationRequested && !Volatile.Read(ref _stopRequested))
                 Volatile.Write(ref _state, (int)DiscoveryRunState.Completed);
+        }
+    }
+
+    private static async Task DeliverAsync(Task pending, CancellationToken token)
+    {
+        try { await pending.WaitAsync(token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A subscriber may finish/fault after cancellation. Observe that fault without making
+            // transport cleanup wait for it. Subscribers must guard all effects with TryApply.
+            _ = pending.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw;
         }
     }
 
