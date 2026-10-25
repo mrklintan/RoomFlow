@@ -2,11 +2,15 @@
 
 Version 1.0, 2026-10-25. Produktägare: användaren. Konduktör: huvudchatten. Implementering och oberoende verifiering utförs av två separata chattar. Dokumentstatus: beslutad kravbas; implementation och hårdvarustöd är ännu inte verifierade.
 
+Kravrevision 1.1: användarens tillägg om live-justerbar individuell delay är bindande och ingår i P05D som egen PR.
+
 ## 1. Produkt och mål
 
 RoomFlow ska låta användaren skicka allt vanligt uppspelningsljud från Windows 11 x64 till en eller flera AirPlay 2-mottagare på lokalt nätverk. Användaren väljer mottagare med kryssrutor och reglerar volym individuellt och gemensamt. Befintliga HomePod-stereopar ska behålla sin vänster/högerfunktion. Under aktiv överföring ska laptopens egna högtalare vara tysta.
 
 Appen byggs i C#/.NET 10. En befintlig protokollmotor eller ett native hjälpprogram får användas efter teknisk verifiering och licensbeslut. Den distribuerade Windows-appen ska ha medföljande .NET 10-runtime; slutanvändaren ska inte behöva installera SDK eller .NET separat. Första distributionsformat är en portabel win-x64-mapp i ZIP. Om vald ljudroutning kräver en virtuell drivrutin krävs ett separat, tydligt installationssteg; den får inte påstås ingå genom att bara kopiera en DLL.
+
+Varje logisk mottagare, inklusive ett stereopar, får dessutom individuell extra delay 0–1 000 ms i exakt 5 ms steg. Användaren ska kunna kompensera exempelvis Sony-soundbarens interna efterbehandling genom att fördröja de andra mottagarna. Justeringen ska höras live utan paus eller omstart.
 
 ## 2. Beslutade användarflöden
 
@@ -14,7 +18,7 @@ Appen byggs i C#/.NET 10. En befintlig protokollmotor eller ett native hjälppro
 2. Tillgängliga mottagare visas med namn, typ, gruppinformation där den faktiskt kan hämtas och aktuell status. Ett HomePod-par exponeras som en logisk stereomottagare när protokollet ger tillräcklig information. Namn från Apple Hem är inte garanterat samma som mDNS-namn.
 3. Användaren kryssar i en eller flera mottagare och trycker Starta. Vid behov visas parkoppling/PIN. Inga externa mottagare kontaktas för parkoppling enbart därför att de upptäckts.
 4. RoomFlow förbereder ljudroutning, bekräftar sessioner och börjar överföra. Lokalt uppspelningsljud ska inte höras samtidigt. Förberedelse får inte förväxlas med aktiv uppspelning.
-5. Varje logisk mottagare har en volymkontroll. Gemensam volym påverkar alla aktivt valda mottagare enligt kontraktet nedan.
+5. Varje logisk mottagare har en volymkontroll och ett vertikalt delayreglage 0–1000 ms med 5 ms steg, numeriskt värde och tangentbordsstyrning. Gemensam volym påverkar alla aktivt valda mottagare enligt kontraktet nedan. Delay tillämpas live under musik, även när det minskas.
 6. Stopp avslutar överföring, återställer routing och lämnar appen öppen. Bortkopplade mottagare återansluts endast efter en ny användaråtgärd.
 7. Minimera-knappen gömmer fönstret och ger åtkomst via systemfältet. Öppna från ikonen visar samma fönster. Systemfältsmenyn innehåller Öppna, Stoppa och Avsluta. Ikonen har textbaserad status.
 8. Stängningskrysset avslutar appen och dess ägda hjälpprocesser efter ljudstädning. Det är aldrig en genväg till att gömma appen. Ingen autostart, ingen anslutning vid nästa programstart och ingen automatisk återanslutning i v1.
@@ -41,6 +45,8 @@ Användarens bild från Apple Hem visar:
 | Kök | Högtalare | Exakt mottagarmodell okänd | Inventeras före stödutfästelse |
 | Badrum | Lilla HomePod | HomePod; bilden anger Inget svar | Testas när tillgänglig |
 
+Användaren har senare nämnt en Sony-soundbar med hörbar intern post-processing. Exakt modell och koppling till enheten i bilden är okända och ska inte gissas. Den används som akustisk referens för delayprov när tillgänglig.
+
 Bilden är en inventeringskälla, inte bevis för nätverksåtkomst, firmware eller AirPlay-kompatibilitet. P02 ska läsa nätverksannonser och fastställa verkliga ID:n utan att ändra parkoppling, gruppering eller högtalarnamn. RoomFlow ska inte skapa eller upplösa HomePod-stereopar.
 
 ## 5. Systemarkitektur och ansvar
@@ -60,6 +66,8 @@ Förstahandsval för GUI är WPF på `net10.0-windows`, med NotifyIcon via Windo
 
 Grundkontrakt dokumenteras i `docs/architecture/INTERFACES.md`. Ett gemensamt fångat ljudflöde med en gemensam tidslinje distribueras till mottagarna. Att starta separata oberoende sändarprocesser utan delad klocka är inte godkänd multiroom.
 
+En separat ReceiverDelay-funktion äger användarens extra offset per logisk mottagare, över gemensam protokolltiming. Motorn ska stödja runtime-ändring av denna offset och rapportera begärd respektive tillämpad delay. UI får inte äga ljudbufferten eller starta om sessioner för att realisera reglaget.
+
 ## 6. AirPlay-motor: tidig teknisk gate
 
 AirPlay 2 har inte en fritt publicerad normativ Apple-specifikation. Vi använder offentlig Apple-dokumentation för officiella egenskaper och tydligt markerad reverse-engineerad dokumentation för interoperabilitet. Ett projekt som nämner AirPlay 2 är inte automatiskt bevis för stereopar eller synkroniserad multiroom.
@@ -72,6 +80,8 @@ Kandidater granskas innan motorval låses:
 - OwnTone: referensimplementation för AirPlay 1/2 multiroom, men inte en direkt Windowsmotor.
 
 P02 levererar en jämförelse med låsta commit-ID:n, licenser, byggbarhet, parkoppling, krypterad audio, PTP/tidslinje, stereoidentifiering och praktiska begränsningar. Beslut sparas som ADR. Välj inte ett GUI före ett fungerande protokollunderlag och kalla sedan protokollet färdigt. Tekniskt oberoende UI/routingarbete får fortsätta med kontraktsadapter, men releasegaten kvarstår.
+
+Motorvalet måste dessutom bedöma live extra delay 0–1000 ms per mottagare. Ett offset-värde som bara läses vid sessionsstart uppfyller inte kravet. Om mottagaren inte kan ändra presentationsankare kontinuerligt behöver sändaren hantera separata mottagarbuffertar och mjuk tidsanpassning.
 
 ## 7. Ljud och routning
 
@@ -90,6 +100,18 @@ UI visar 0–100. Varje aktiv logisk mottagare har en individuell nivå. Den gem
 Exempel: individuellt 40 och 80, master 50 ger 20 och 40. Master tillbaka till 100 ger 40 och 80. Ett stereopars interna vänster/högerbalans ändras inte. Visa tydligt både reglagets roll och effektiv nivå. Master påverkar inte okryssade mottagare. Verklig ändring bekräftas från motorn eller redovisas som väntande/fel; UI får inte visa bekräftad volym enbart för att reglaget flyttats. Externa volymändringar kräver en dokumenterad mappning och får inte skapa återkopplingsloop.
 
 Första ljudtestet görs på konservativ nivå och med användaren beredd. Appen får inte tvinga alla högtalare till 100 procent vid start. Volymvärden sparas lokalt, men mottagare är inte förvalda eller återanslutna när appen startas.
+
+### 8.1 Live delay och akustisk synk
+
+- Range 0–1000 ms, giltiga värden 0, 5, 10 … 1000. Varje logisk mottagare har ett oberoende värde; ett stereopars båda kanaler får samma extra delay och parbalansen bevaras.
+- Delay betyder extra fördröjning utöver gemensam AirPlay-buffring och protokollsynk. Det kan kompensera sena mottagare genom att fördröja andra, men inte ta bort soundbarens interna latens. Sony-modellen behöver inte identifieras för att reglaget ska fungera generellt.
+- Ändring uppåt och nedåt ska höras medan uppspelningen fortsätter. Ingen paus, stopp/start, FLUSH, ny anslutning, ny parkoppling eller avsiktlig tyst lucka får användas som implementation.
+- Förändrad lagrad ljudmängd kräver en mjuk övergång, exempelvis begränsad tidsanpassning eller motsvarande kontinuerlig metod. Krävs en övergångstid ska begärt och faktiskt tillämpat värde visas separat tills de sammanfaller. Dokumentera och mät hur lång tid stora ändringar tar; lova inte omedelbart hopp till 1000 ms utan signalprov.
+- Buffertar ska ha fast gräns som rymmer extra maxdelay plus definierad övergångs-/jittermarginal. Snabba reglageändringar ska sammanslås mot senaste målvärde och inte skapa obundna kommandoköer.
+- Minska delay får inte lösas med hörbart avbrott eller genom att godtyckligt kapa ljudblock. Förändringen ska testas för klick, kanalordning, avbrott och synk mot oförändrade mottagare.
+- Värdet får sparas per stabil mottagaridentitet lokalt utan att spara aktivt val eller återansluta vid nästa start. Ingen negativ delay och ingen dold gruppändring.
+
+P05D är egen etapp och PR för detta ansvar, med riktiga lyssningsprov under kontinuerlig referensmusik och motorloggar som visar bibehållen session.
 
 ## 9. Tillstånd och återhämtning
 
@@ -146,7 +168,7 @@ Brandväggsregler ska avgränsas till nödvändiga portar/program och privata n�
 
 ## 15. Etappöversikt
 
-P00 styrning och produktionsdokument → P01 byggbar grund och CI → P02 upptäckt, kapabiliteter och motorbeslut → P03 verklig stereoöverföring till primärmålet → P04 tyst lokal dator och återställning → P05 multiroom och volym → P06 färdigt UI och systemfält → P07 robusthet/diagnostik → P08 self-contained paket och slutacceptans. Detaljkontrakt avgör exakt vad som kan godkännas och när.
+P00 styrning och produktionsdokument → P01 byggbar grund och CI → P02 upptäckt, kapabiliteter och motorbeslut → P03 verklig stereoöverföring till primärmålet → P04 tyst lokal dator och återställning → P05 multiroom och volym → P05D live delay per mottagare → P06 färdigt UI och systemfält → P07 robusthet/diagnostik → P08 self-contained paket och slutacceptans. Detaljkontrakt avgör exakt vad som kan godkännas och när.
 
 P03 är den första avgörande verkliga hårdvarugaten. Om den väntar på användaren får P04/P06s protokolloberoende delar byggas på egna avgränsade PR:er. P05s faktiska synk och P08 får inte godkännas med saknat P03-bevis. Ingen ska kalla projektet färdigt enbart för att kod kompilerar.
 

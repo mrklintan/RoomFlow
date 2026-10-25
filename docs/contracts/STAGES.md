@@ -18,6 +18,7 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 - Kontrakt: PLAT-01, DIST-01 (publish), LIFE-03, LIFE-04 (grund), MEM-01, GOV-01.
 - Acceptans: Release build och relevanta tester gröna, self-contained win-x64-publish genererat och runtimefiler verifierade. Testa volymmatematik och sessionens serialisering/avbrytning med uttryckliga testdubblar. `global.json` anger 10.0.402 med dokumenterad patch-rollforward. CI använder rätt .NET 10 feature-band/SDK för låsningen.
 - Evidens: exakt SDK, restore/build/test/publish-kommandon och exitkoder, CI-länk, filmanifest, inga hemligheter. Distribution på ren maskin kvarstår till P08.
+- Tillägg för DELAY-01: förbered validerad 0–1000 ms/5ms-modell och motor-/applikationsgränssnitt för liveändring. Testa gränser/kvantum; verklig audiotillämpning tillhör P05D och får inte påstås klar i P01.
 - Stopp: ej byggbar grund eller otydliga ägargränser. Ingen verklig AirPlay eller tyst laptop får påstås.
 
 ## P02 – upptäckt, verklig inventering och motorbeslut
@@ -26,6 +27,7 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 - Kontrakt: DISC-01/02, GROUP-01 (inventering), LIC-01 (motorval).
 - Acceptans: riktiga annonser från användarens LAN jämförs med inventeringen. Tyst/felande mottagare visas korrekt och namnen från bilden hårdkodas inte. Inga parkopplingar enbart genom upptäckt. Identitet baseras på annonserade stabila ID:n, inte UI-namn.
 - Motorval ska belägga Windowsbyggbarhet, licens/distribution, autentisering, stereo-/gruppinformation och timing. Om stereo inte kan identifieras sparas konkret blockerare; uppfinn inte ett par från två liknande namn.
+- Bedöm även per-mottagare extra delay LIVE inklusive minskning utan sessionomstart. Startargument för statisk offset räcker inte; dokumentera nödvändigt adapter-/motorarbete och möjliga övergångsbegränsningar.
 - Kodmässig upptäckt kan levereras om lokalt nätverk inte är tillgängligt, men LAN-/stereodelen förblir explicit öppen och kan inte ge påstående om verifierat stöd. P03 kan inte passera utan riktiga mål-ID:n.
 
 ## P03 – verkligt ljud till HomePod-stereoparet
@@ -50,10 +52,19 @@ Varje etapp får egen PR. Konduktören tilldelar etapp, bas-SHA och scope skrift
 - Acceptans: Högtalare Par och minst en annan tillgänglig logisk mottagare spelar samma musik i synk. Individuell/mastervolym verifierad i verkligheten och matematiskt; stereobalans bevarad. Bortfall av en mottagare ger inget automatiskt återanslutningsförsök och tystar inte fungerande rum om säkert fortsatt spel är möjligt. Sista mottagare bort stoppar och återställer routing.
 - Mätning: dokumentera mätmetod och resultat för synk; användarens hörselprov kompletterar men blir inte ett påhittat millisekundmått. Numerisk gate för slutrelease kräver faktisk mätning eller ett uttryckligt ändringsbeslut.
 
+## P05D – individuell live delay och akustisk kompensation
+
+- Eget ansvarsområde, egen PR efter P05; inte ett dolt tillägg i UI-etappen.
+- Leverans: per-logisk-mottagare delaymodell, runtime-motorkommando, mjuk kontinuerlig övergång och status för begärd/tillämpad delay, lokalt sparade värden per stabilt ID.
+- Kontrakt: DELAY-01/02/03/04.
+- Acceptans: 0–1000 ms i 5ms-steg; riktiga musikprov med höjning, sänkning, 0→1000→0 och snabba upp/ned-ändringar utan paus eller omstart. Session/anslutning förblir samma, ingen FLUSH eller avsiktlig tyst lucka. Buffertar/kommandoköer är begränsade. Oförändrad mottagare och stereokanaler påverkas inte oavsiktligt.
+- Akustisk kontroll: Sony-soundbar eller annan faktiskt sen mottagare hålls som referens; fördröj snabbare mottagare medan användaren lyssnar live och verifiera bättre samstämmighet. Modell och grundlatens mäts/inventeras, gissas inte.
+- Verifiering: kontinuitets-/signalprov med känd ingång, exakta timestamps, motorlogg som bevisar inga nya sessioner och separat användarens lyssningsresultat. Faktisk förändring i relativ utsignal ska mätas; en lyckad setter eller UI-siffra räcker inte. Vid övergång skiljs requested/applied åt och faktisk övergångstid rapporteras.
+
 ## P06 – färdigt Windows-UI och systemfält
 
-- Leverans: svensk mottagarlista med kryssrutor, individuell och gemensam volym, Start/Stop, användbar status/fel, tangentbord/tillgänglighet och systemfält.
-- Kontrakt: MULTI-01 (UI), LIFE-01/02/03, UX-01, SRC-02.
+- Leverans: svensk mottagarlista med kryssrutor, individuell och gemensam volym, vertikal individuell delaykontroll med 5ms-steg och numeriskt ms-värde, Start/Stop, användbar status/fel, tangentbord/tillgänglighet och systemfält.
+- Kontrakt: MULTI-01 (UI), DELAY-01 (UI), LIFE-01/02/03, UX-01, SRC-02.
 - Acceptans: minimera gömmer till systemfält, Öppna återvisar samma fönster, krysset avslutar inklusive ägda hjälpprocesser och routing. Ingen autostart/autoanslutning/återanslutning. UI-start utan motor visar ärligt fel/ej tillgängligt. Ingen syntetisk speakerlista som normal körning. UI förblir responsivt under parning, stopp och nätverksfel. DPI/tangentbordsprov på riktig Windowsmiljö.
 
 ## P07 – robusthet, integritet och driftsprov

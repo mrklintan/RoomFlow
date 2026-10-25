@@ -18,6 +18,10 @@ Alla krav är beslutade för v1 om inget annat anges. Implementerat, automatiskt
 | VOL-01 | Individuell nivå 0–100 per logisk mottagare | Matematiskt kontrakt och faktisk mottagare | P05 |
 | VOL-02 | Gemensam gruppfaktor; effective=round(individual*master/100); individuella nivåer bevaras | Kontraktstest och faktiskt flerumstest | P05 |
 | VOL-03 | Ingen osäker volymhöjning vid start; bekräftad och begärd nivå skiljs åt | Motorintegration och hårdvara | P05 |
+| DELAY-01 | Extra delay per logisk mottagare/stereopar 0–1000 ms i 5 ms steg; vertikalt reglage, numeriskt värde och tangentbord | Värdevalidering, UI och faktisk mottagare | P01/P05D/P06 |
+| DELAY-02 | Ökning och minskning tillämpas live under musik utan paus, FLUSH, omstart, avsiktlig tyst lucka eller ny session | Kontinuerlig signal, motorlogg och verkligt lyssningsprov | P05D |
+| DELAY-03 | Individuell extra delay bevarar gemensam protokolltidslinje, kanaler och oförändrade mottagare; begärt/tillämpat värde särskiljs | Signal-/timingprov och verklig multiroom | P05D |
+| DELAY-04 | Begränsade buffertar och senaste-värde-hantering vid snabba reglageändringar; lokalt sparat per stabilt ID utan autoanslutning | Stress-/persistenstest och hårdvara | P05D/P07 |
 | ROUTE-01 | Laptopens högtalare är tysta medan fjärrljud hörs | Verklig musik på laptop och mottagare | P04 |
 | ROUTE-02 | Routing återställs efter Stop, Close, anslutningsfel och sista förlorade mottagare | Verkliga felprov och felfixtures | P04/P07 |
 | ROUTE-03 | Processkrasch har testad återställningsväg; senare användarändringar skrivs inte över | Kill-prov, journalprov, ägarskapstest | P04/P07 |

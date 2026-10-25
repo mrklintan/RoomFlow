@@ -11,18 +11,21 @@ Designkontrakt för P01. Exakta C#-signaturer etableras i P01; förändringar av
 - `AudioFrame`: sekvens, gemensam sampleposition/tidsstämpel och ägd/leased buffer med entydig livstid.
 - `SessionSnapshot`: fas, valda/aktiva mottagare, fel, routingägarskap och statistik. Begärt tillstånd skiljs från bekräftat.
 - `VolumeState`: individual 0–100, master 0–100, beräknad effective, begärd/bekräftad nivå.
+- `ReceiverDelay`: validerad 0–1000 ms i 5ms-kvantum; användarkompensation utöver protokolltiming, gemensam för ett logiskt stereopars kanaler.
+- `DelayState`: requested, applied, transition-state och eventuell felorsak per stabil mottagaridentitet. Inga påståenden om tillämpat värde enbart från en lyckad UI-setter.
 
 ## Tjänster
 
 | Gränssnitt | In-/utdata | Kontrakt |
 |---|---|---|
 | IReceiverDiscovery | Avbrytbar ström av tillagda/ändrade/borttagna annonser | Ingen parkoppling eller ljudstart; begränsa parserstorlek; hantera IPv4/IPv6/adaptrar |
-| IAirPlayEngine | Capabilities, Pair, PrepareGroup, SendAudio, SetVolume, Stop | Redovisa om riktig delad tidslinje/stereo stöds; ingen automatisk återanslutning |
+| IAirPlayEngine | Capabilities, Pair, PrepareGroup, SendAudio, SetVolume, SetReceiverDelay, Stop | Redovisa delad tidslinje/stereo och live delay. SetReceiverDelay sker under pågående session utan paus/FLUSH/omstart; rapportera requested/applied. Ingen automatisk återanslutning |
 | ISystemAudioCapture | Start(format/endpoint), AudioFrame, Stop | Bounded köer, monotona positioner, rapportera format-/enhetsbyte |
 | IAudioRouting | Prepare, Commit, Restore, Recover | Atomisk journal, ägarskap och idempotent återställning; ingen AirPlay-anslutning |
 | ISessionCoordinator | Start(selection), Stop, Close, snapshots | Serialisering, cancellation, rollback, ingen aktivitet före användarens Start |
 | ICredentialStore | Load/Save/Delete per mottagaridentitet | DPAPI CurrentUser, inga hemligheter i DTO/loggar |
 | IDiagnostics | Bounded logg, sanerad manuell export | Inget ljudinnehåll, hemligheter eller dold uppladdning |
+| IReceiverDelayController | ReceiverId, requested offset, observed applied offset | Senaste målvärde gäller, begränsade köer/buffertar, kontinuerlig övergång vid ökning och minskning; ändrar inte andra mottagares offset |
 
 ## Processgräns om native motor används
 

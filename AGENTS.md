@@ -40,6 +40,7 @@
 - Endast Windows systemljud som ljudkälla i v1. Primärt hårdvarumål: Vardagsrum / Högtalare Par, två HomePod med vänster/höger.
 - Kryssval av flera mottagare. Ett befintligt stereopar ska inte bli två oberoende monohögtalare.
 - Per mottagare-volym samt gemensam volym. Val av mottagare och start kräver användaråtgärd.
+- Per logisk mottagare/stereopar: extra delay 0–1000 ms i 5 ms steg, vertikalt reglage och numeriskt värde. Ändring tillämpas under pågående musik utan paus, omstart, FLUSH eller ny session, även vid minskning. Statiskt startargument är inte godkänt. Gemensam protokollklocka krävs fortfarande.
 - Minimera gömmer fönstret till systemfältet. Krysset och Avsluta avslutar processen efter städning. Ingen autostart eller automatisk återanslutning.
 - Laptopens högtalare är tysta under aktiv AirPlay. Ändrad ljudroutning ska återställas på stopp, fel och avslut, samt kunna repareras efter processkrasch.
 - Återställd ljudroutning är inte samma sak som återanslutning till AirPlay.

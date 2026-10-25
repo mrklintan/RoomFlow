@@ -6,6 +6,7 @@ Windows 11 x64-app som skickar Windows uppspelningsljud till valda AirPlay 2-mot
 
 - C# och .NET 10, med medföljande runtime.
 - Kryssval av mottagare, individuell och gemensam volym.
+- Individuell extra delay 0–1 000 ms i 5 ms steg, justerbar live utan paus eller omstart.
 - Tysta lokala högtalare under överföring och återställd ljudroutning efteråt.
 - Minimera till systemfältet; stängningskrysset avslutar appen.
 - Ingen autostart, automatisk anslutning eller automatisk återanslutning i v1.

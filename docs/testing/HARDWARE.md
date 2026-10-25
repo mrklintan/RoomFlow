@@ -47,6 +47,15 @@ Musikprovet är inte tillräckligt för L/R-verifikation. Använd en egen kort, 
 4. Mät relativ synk med dokumenterad metod där möjligt. Hörselprov registreras separat. Påstå inte ett millisekundvärde utifrån subjektivt intryck.
 5. Koppla bort en mottagare. Övriga ska fortsätta säkert, ingen automatisk återanslutning. Tapp av sista mottagare ska stoppa och återställa routing.
 
+## H04D – live delay (P05D)
+
+1. Spela referensmusiken kontinuerligt på minst två logiska mottagare, inklusive primärparet. Anteckna befintliga session-ID:n och grundsynk.
+2. En Sony-soundbar har enligt användaren senare ljud genom post-processing. När den finns tillgänglig behåll den som referens och lägg delay på snabbare mottagare; modell/rum ska verifieras och inte gissas från bilden.
+3. Ändra en mottagare i 5ms-steg från 0 uppåt och nedåt medan användaren lyssnar. Verifiera faktisk förändrad relativ tid, rätt mottagare och bibehållen stereo.
+4. Prova även 0→1000→0 samt snabba reglageändringar. Inget stopp, paus, FLUSH, nytt session-ID, omparning eller avsiktlig tyst lucka. Kontrollera mjuk övergång och skillnad mellan begärt/tillämpat värde.
+5. Mät tillämpad extra delay med känd signal och bevara kontinuitets-/timingbevis. Användarens upplevda förbättring registreras separat. En reglageposition bevisar inte delay.
+6. Bekräfta maxbegränsade buffertar, inga kommandoköer som växer och att senaste målvärdet vinner. Sparad delay per stabilt ID får inte leda till automatiskt speaker-val/anslutning efter omstart.
+
 ## H05 – GUI och livscykel (P06)
 
 Minimera, Öppna från ikon, Stoppa från ikon, krysset och Avsluta prövas under verklig streaming. Efter Close: inget kvarvarande huvudprogram, ingen övergiven ikon, inga onödiga hjälpprocesser, återställd routing. Starta om appen och verifiera att ingen mottagare återansluts. Prova tangentbord och 100/150/200% skalning.
