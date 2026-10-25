@@ -15,15 +15,15 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private readonly ReceiverDiscoveryController _discoveryLife;
     private readonly Task _startDiscovery;
     private readonly Task _health;
-    private string _status = "Söker efter mottagare på nätverket…";
+    private string _status = "Scanning the network for receivers…";
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Status { get => _status; private set { _status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); } }
-    public string Detail => "Upptäckta annonser visas nedan. Ljudmotorn är ännu inte tillgänglig.";
+    public string Detail => "Discovered advertisements are shown below. The audio engine is not available yet.";
     public ObservableCollection<LogicalReceiver> Receivers { get; } = [];
     public bool CanStart => false;
     public bool CanStop => false;
     public bool IsScanning => _discoveryLife.State == DiscoveryRunState.Running;
-    public string ScanCommandName => IsScanning ? "Stoppa nätverkssökningen" : "Starta om nätverkssökningen (60 sekunder)";
+    public string ScanCommandName => IsScanning ? "Stop network scan" : "Restart network scan (60 seconds)";
     public MainWindowViewModel(ISessionCoordinator coordinator)
     {
         _coordinator = coordinator;
@@ -70,15 +70,15 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 if (_discoveryLife.State != DiscoveryRunState.Running)
                 {
                     Status = _discoveryLife.State == DiscoveryRunState.Faulted ?
-                        "Nätverkssökningen misslyckades. Kontrollera LAN och öppna fönstret igen för ny sökning." :
-                        "Sökningen är avslutad eller pausad. Listan visar tidigare observationer. Starta om med sökknappen.";
+                        "Network scan failed. Check the LAN and restart the scan." :
+                        "Scan finished or paused. The list shows previous observations. Use Restart network scan to scan again.";
                     continue;
                 }
                 var stats = _discovery.Statistics;
-                Status = stats.JoinedInterfaces == 0 ? "Inget mDNS-gränssnitt tillgängligt. Kontrollera nätverket." :
+                Status = stats.JoinedInterfaces == 0 ? "No mDNS interface is available. Check the network." :
                     stats.TransportErrors > 0 || stats.Dropped > 0 || stats.CacheCapacityDrops > 0 || stats.AdvertisementLimitReached || stats.QueryLimitReached ?
-                    $"{Receivers.Count} mottagarposter. Nätverkssökningen rapporterar fel eller kapacitetsgräns; resultatet kan vara ofullständigt." :
-                    Receivers.Count == 0 ? "Inga mottagare upptäckta ännu. Sökningen fortsätter." : $"{Receivers.Count} mottagarposter upptäckta";
+                    $"{Receivers.Count} receiver entries. The network scan reported errors or capacity limits; results may be incomplete." :
+                    Receivers.Count == 0 ? "No receivers discovered yet. Scanning continues." : $"{Receivers.Count} receiver entries discovered";
             }
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }

@@ -3,14 +3,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="RoomFlow" Width="760" Height="620" ResizeMode="NoResize"
     WindowStartupLocation="CenterScreen" Background="#F4F6FA"
-    FontFamily="Segoe UI" Language="sv-SE" Closing="OnClosing">
+    FontFamily="Segoe UI" Language="en-US" Closing="OnClosing">
   <Grid Margin="32">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
     <StackPanel>
       <TextBlock Text="RoomFlow" FontSize="32" FontWeight="SemiBold" Foreground="#142238" />
-      <TextBlock Text="Windowsljud till dina rum" Margin="0,5,0,24" FontSize="16" Foreground="#465366" />
+      <TextBlock Text="Windows audio for your rooms" Margin="0,5,0,24" FontSize="16" Foreground="#465366" />
     </StackPanel>
     <Border Grid.Row="1" Background="White" CornerRadius="10" Padding="24" BorderBrush="#DAE0E8" BorderThickness="1">
       <DockPanel>
@@ -40,7 +40,7 @@
         <TextBlock Text="{Binding Detail}" FontSize="15" Foreground="#465366" Margin="0,10,0,20" TextWrapping="Wrap" />
        </StackPanel>
        <ListBox ItemsSource="{Binding Receivers}" BorderThickness="0" HorizontalContentAlignment="Stretch"
-                AutomationProperties.Name="Upptäckta mottagare">
+                AutomationProperties.Name="Discovered receivers">
         <ListBox.ItemTemplate><DataTemplate>
          <StackPanel Margin="4,8">
           <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -51,9 +51,9 @@
       </DockPanel>
     </Border>
     <DockPanel Grid.Row="2" Margin="0,24,0,0" LastChildFill="False">
-      <Button Content="_Starta" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Starta uppspelning" />
-      <Button Content="S_toppa" IsEnabled="{Binding CanStop}" Margin="10,0,0,0" AutomationProperties.Name="Stoppa uppspelning" />
-      <Button Content="_Avsluta" DockPanel.Dock="Right" Click="OnExitClick" AutomationProperties.Name="Avsluta RoomFlow" />
+      <Button Content="_Start" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Start playback" />
+      <Button Content="S_top" IsEnabled="{Binding CanStop}" Margin="10,0,0,0" AutomationProperties.Name="Stop playback" />
+      <Button Content="E_xit" DockPanel.Dock="Right" Click="OnExitClick" AutomationProperties.Name="Exit RoomFlow" />
     </DockPanel>
   </Grid>
 </Window>

@@ -95,16 +95,16 @@ public static class ReceiverProjection
             }
             else result.Add(new(receiver.Id, receiver.DisplayName, [receiver.Id], false, GroupEvidence.Unknown)
             { Grouping = receiver.ConflictingIdentity ? ReceiverGrouping.ConflictingGroup : ReceiverGrouping.Single,
-                Status = receiver.ConflictingIdentity ? "Motstridiga annonser; gruppering är osäker." :
-                    receiver.IdentityEvidence == ReceiverIdentityEvidence.UnresolvedService ? "Stabil identitet saknas; ljudstöd ej verifierat." : "Upptäckt; ljudstöd ej verifierat." });
+                Status = receiver.ConflictingIdentity ? "Conflicting advertisements; grouping is uncertain." :
+                    receiver.IdentityEvidence == ReceiverIdentityEvidence.UnresolvedService ? "No stable identity; audio support is not verified." : "Discovered; audio support is not verified." });
         }
         foreach (var (id, members) in candidates)
         {
             var state = members.Count == 2 ? ReceiverGrouping.AdvertisedPair : members.Count == 1 ? ReceiverGrouping.IncompletePair : ReceiverGrouping.ConflictingGroup;
             result.Add(new(new("stereo-advertisement:" + id), string.Join(" + ", members.Select(m => m.DisplayName)),
                 members.Select(m => m.Id).OrderBy(i => i.Value).ToImmutableArray(), false, GroupEvidence.ProtocolAdvertisement)
-            { Grouping = state, Status = state == ReceiverGrouping.AdvertisedPair ? "Annonserat stereopar; kanaler och transport ej verifierade." :
-                state == ReceiverGrouping.IncompletePair ? "En gruppmedlem upptäckt; parbildning är inte bekräftad." : "Fler än två gruppmedlemmar; stereopar är inte bekräftat." });
+            { Grouping = state, Status = state == ReceiverGrouping.AdvertisedPair ? "Advertised stereo pair; channels and transport are not verified." :
+                state == ReceiverGrouping.IncompletePair ? "One group member discovered; pairing is not confirmed." : "More than two group members; a stereo pair is not confirmed." });
         }
         return result.OrderBy(r => r.Id.Value).ToImmutableArray();
     }

@@ -15,21 +15,32 @@ try {
     if ($sha -ne $env:CANDIDATE_SHA) { throw 'Candidate source pin mismatch.' }
     $savedLock = Join-Path $root ('roomflow/tools/engine-evaluation/' + $env:CANDIDATE_NAME + '.Cargo.lock')
     $lockOrigin = 'upstream'
-    if (Test-Path -LiteralPath $savedLock) { Copy-Item -LiteralPath $savedLock -Destination Cargo.lock; $lockOrigin = 'RoomFlow pinned' }
+    $pinnedProvenanceHash = $null
+    if (Test-Path -LiteralPath $savedLock) {
+        $provenancePath = Join-Path $root ('roomflow/tools/engine-evaluation/' + $env:CANDIDATE_NAME + '.lock-provenance.json')
+        $pin = & (Join-Path $PSScriptRoot 'Verify-PinnedLock.ps1') -LockPath $savedLock -ProvenancePath $provenancePath -Candidate $env:CANDIDATE_NAME -SourceCommit $sha
+        $pinnedProvenanceHash = $pin.provenanceSha256
+        Copy-Item -LiteralPath $savedLock -Destination Cargo.lock
+        $lockOrigin = 'RoomFlow pinned'
+    }
     elseif (-not (Test-Path Cargo.lock)) {
         $lockOrigin = 'bootstrap; must be committed before final evaluation'
         & cargo +1.99.1 generate-lockfile 2>&1 | Tee-Object (Join-Path $evidence 'lock-generation.log')
         if ($LASTEXITCODE -ne 0) { throw 'Lockfile generation failed.' }
     }
     Copy-Item Cargo.lock (Join-Path $evidence 'Cargo.lock')
+    $lockBeforeBuild = (Get-FileHash Cargo.lock -Algorithm SHA256).Hash
     & cargo +1.99.1 metadata --locked --format-version 1 1> (Join-Path $evidence 'dependencies.json') 2> (Join-Path $evidence 'metadata-errors.log')
     $metadataExit = $LASTEXITCODE
     & cargo +1.99.1 build --locked --release --target x86_64-pc-windows-msvc --package $env:CANDIDATE_PACKAGE 2>&1 |
         Tee-Object (Join-Path $evidence 'build.log')
     $buildExit = $LASTEXITCODE
+    $lockAfterBuild = (Get-FileHash Cargo.lock -Algorithm SHA256).Hash
+    if ($lockAfterBuild -ne $lockBeforeBuild) { throw 'Candidate lock changed during locked evaluation.' }
     [ordered]@{ candidate = $env:CANDIDATE_NAME; sourceCommit = $sha; rust = '1.99.1';
         target = 'x86_64-pc-windows-msvc'; lockOrigin = $lockOrigin;
-        lockSha256 = (Get-FileHash Cargo.lock -Algorithm SHA256).Hash;
+        lockSha256 = $lockAfterBuild; lockUnchangedAfterBuild = $true;
+        pinnedLockProvenanceSha256 = $pinnedProvenanceHash;
         metadataExitCode = $metadataExit; buildExitCode = $buildExit; binaryExecuted = $false;
         utc = [DateTime]::UtcNow.ToString('o');
         interpretation = 'Workflow success means evidence was captured. Read buildExitCode for candidate buildability.' } |

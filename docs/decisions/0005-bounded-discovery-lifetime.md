@@ -7,7 +7,7 @@ När appen är minimerad till systemfältet ska ingen discovery ske: stoppa frå
 skanningen, inte fönstret. Ingen automatisk minimering eller återkommande sökning vid timeout.
 
 En enda diskret knapp visar spinner under scan, där klick stoppar. Samma knapp visar omstartsikon när
-scan avslutats/pausats; klick startar ny 60s-omgång. Svenska tooltips och tillgängligt namn följer aktuellt
+scan avslutats/pausats; klick startar ny 60s-omgång. Engelska tooltips och tillgängligt namn följer aktuellt
 kommando. Inga separata stora stop/restartknappar eller framträdande overlay för discovery.
 
 Application äger en testbar ReceiverDiscoveryController med TimeProvider-baserad deadline, separat

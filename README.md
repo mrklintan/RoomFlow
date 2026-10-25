@@ -1,25 +1,42 @@
 # RoomFlow
 
-Windows 11 x64-app som skickar Windows uppspelningsljud till valda AirPlay 2-mottagare, inklusive ett HomePod-stereopar och flera rum.
+A Windows 11 x64 application intended to send Windows system audio to selected AirPlay 2 receivers,
+including an existing HomePod stereo pair and multiple rooms.
 
-**Status: utveckling pågår. Inget stöd för verklig uppspelning är ännu verifierat.**
+**In development. Real playback is not yet verified.** The current app discovers advertisements;
+the audio engine and playback controls are unavailable.
 
-- C# och .NET 10, med medföljande runtime.
-- Kryssval av mottagare, individuell och gemensam volym.
-- Individuell extra delay 0–1 000 ms i 5 ms steg, justerbar live utan paus eller omstart.
-- Tysta lokala högtalare under överföring och återställd ljudroutning efteråt.
-- Minimera till systemfältet; stängningskrysset avslutar appen.
-- Ingen autostart, automatisk anslutning eller automatisk återanslutning i v1.
-- Nätverkssökning i högst 60 sekunder per omgång och ingen skanning när minimerad. En gemensam diskret knapp stoppar/startar om sökningen; ljudsessionen påverkas inte. Fönstret minimeras inte automatiskt.
+- C#/.NET 10 with a bundled runtime.
+- Planned receiver selection, individual/master volume and extra delay 0–1000 ms in 5 ms steps,
+  adjustable during playback in both directions without pause, FLUSH, restart or a new session.
+- Planned silent local speakers, routing recovery and minimise-to-tray; closing exits the app.
+- No autostart, auto-connect or automatic reconnection.
+- Discovery runs for at most 60 seconds; one compact control stops/restarts it. It must stop when
+  minimised without affecting active audio. Real tray integration remains P06; no automatic minimising.
+- English product UI, diagnostics, code comments/identifiers and tests, by the user's 2026-10-25
+  decision. Receiver names remain exactly as supplied by the network/user. See
+  [ADR 0006](docs/decisions/0006-english-product-language.md).
 
-Börja med [produktionsdokumentet](docs/PRODUCTION.md), [etappkontrakten](docs/contracts/STAGES.md) och [AGENTS.md](AGENTS.md). Arbetsstatus finns i `C:\Git\RoomFlow-Coordination\STATE.json` på utvecklingsdatorn; chattminnet är inte projektets sanningskälla.
+Start with [production requirements](docs/PRODUCTION.md), [stage contracts](docs/contracts/STAGES.md)
+and [AGENTS.md](AGENTS.md). Persistent local coordination lives in
+`C:\Git\RoomFlow-Coordination\STATE.json`; chat recollection is not the project record.
 
-## GitHub
+## Publication workflow
 
-Repo: https://github.com/mrklintan/RoomFlow. Kodbyggaren implementerar och testar lokalt och lämnar till konduktören, som skickar till den oberoende granskaren. Rättningar loopas lokalt via konduktören tills exakt källcommit är godkänd. Därefter skriver kodbyggaren en slutlig handoff för samma fulla SHA; först då publicerar konduktören etappens kod/PR till GitHub.
+The coder implements/tests/commits locally and reports to the conductor, who assigns independent
+review in a separate checkout. Corrections repeat locally until the exact source commit receives
+APPROVED_FOR_PUBLICATION. The coder then writes a separate final handoff for that same full SHA.
+Only the conductor publishes to the [private repository](https://github.com/mrklintan/RoomFlow),
+handles PR/CI and merges after applicable final approval and gates. Source approval is separate
+from stage acceptance. Every source/CI/lockfile change requires the local review and later handoff
+sequence again. All user questions go through the conductor. See
+[ADR 0004](docs/decisions/0004-local-review-before-publication.md).
 
-Kodbyggaren får inte pusha eller hantera PR. Alla användarfrågor går via konduktören. Källgodkännande för publicering är separat från etappacceptans: merge kräver även gröna relevanta CI-kontroller och uppfyllda etappgater. Vid kodändring efter granskning, även en CI-fix, upprepas lokal granskning och slutlig handoff före ny publicering. Se [ADR 0004](docs/decisions/0004-local-review-before-publication.md). Publik release kräver fortfarande separat beslut och samtliga slutgater.
+## License and protocol
 
-## Licens och protokoll
-
-RoomFlows egen kod är tills vidare inte licensierad för extern distribution. Tredjepartskod får endast tas in efter dokumenterad licens- och kompatibilitetskontroll. Appen är inte certifierad av Apple. AirPlay är ett varumärke som tillhör Apple.
+RoomFlow's own code is not currently licensed for external distribution. Third-party incorporation
+requires a documented license/compatibility decision. OpenAir compiled in the first Windows research
+run; its committed-lock rerun, license/native-codec questions and hardware support remain open. See
+the [engine matrix](docs/development/P02-ENGINE-MATRIX.md). No production engine is selected.
+The app is not Apple-certified. AirPlay is an Apple trademark. Public release requires a separate
+decision and all final gates.

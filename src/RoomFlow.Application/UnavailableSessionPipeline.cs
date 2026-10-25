@@ -12,9 +12,9 @@ public sealed class UnavailableSessionPipelineFactory : ISessionPipelineFactory
         public bool RoutingOwned => false;
         public Task PrepareAsync(SessionRequest request, CancellationToken cancellationToken) =>
             Task.FromException(new RoomFlowException(ErrorCode.EngineUnavailable,
-                "Ljudmotorn är inte implementerad. Uppspelning är inte tillgänglig i denna version."));
+                "The audio engine is not implemented. Playback is unavailable in this version."));
         public Task StartAsync(CancellationToken cancellationToken) =>
-            Task.FromException(new RoomFlowException(ErrorCode.EngineUnavailable, "Ljudmotorn är inte implementerad."));
+            Task.FromException(new RoomFlowException(ErrorCode.EngineUnavailable, "The audio engine is not implemented."));
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task RestoreAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }

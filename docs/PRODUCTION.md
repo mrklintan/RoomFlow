@@ -8,6 +8,8 @@ Arbetsordningsrevision 1.2, 2026-10-25: användarens direkta korrigering kräver
 
 Discoveryrevision 1.3, 2026-10-25: ingen nätverksskanning när minimerad; högst 60 sekunder per skanningsomgång, ingen automatisk minimering eller återkommande scan. En gemensam diskret knapp stoppar pågående sökning eller startar en ny omgång. Se DISC-03/04 och [ADR 0005](decisions/0005-bounded-discovery-lifetime.md).
 
+Language revision 1.4, 2026-10-25: English replaces Swedish in the product UI, diagnostics, code comments/identifiers and tests. Preserve receiver names exactly. Historical reports remain unchanged. See [ADR 0006](decisions/0006-english-product-language.md).
+
 ## 1. Produkt och mål
 
 RoomFlow ska låta användaren skicka allt vanligt uppspelningsljud från Windows 11 x64 till en eller flera AirPlay 2-mottagare på lokalt nätverk. Användaren väljer mottagare med kryssrutor och reglerar volym individuellt och gemensamt. Befintliga HomePod-stereopar ska behålla sin vänster/högerfunktion. Under aktiv överföring ska laptopens egna högtalare vara tysta.
@@ -18,22 +20,22 @@ Varje logisk mottagare, inklusive ett stereopar, får dessutom individuell extra
 
 ## 2. Beslutade användarflöden
 
-1. Användaren startar RoomFlow manuellt. Fönstret visas och nätverket söks i högst 60 sekunder, men ingen högtalare ansluts och ljudroutningen ändras inte. Timeout avslutar upptäckten utan att minimera fönstret; listan behålls och märks som tidigare observationer. Ingen automatisk återkommande sökning sker. En diskret gemensam knapp visar spinner medan sökning pågår och klick stoppar; när stoppad/klar visar samma knapp omstartsikon och klick startar en ny 60s-omgång. Tooltip och tillgängligt knapnamn anger aktuellt svenskt kommando. Inga separata stora stopp-/omstartsknappar för discovery eller framträdande overlay.
+1. Användaren startar RoomFlow manuellt. Fönstret visas och nätverket söks i högst 60 sekunder, men ingen högtalare ansluts och ljudroutningen ändras inte. Timeout avslutar upptäckten utan att minimera fönstret; listan behålls och märks som tidigare observationer. Ingen automatisk återkommande sökning sker. En diskret gemensam knapp visar spinner medan sökning pågår och klick stoppar; när stoppad/klar visar samma knapp omstartsikon och klick startar en ny 60s-omgång. Tooltip och tillgängligt knapnamn anger aktuellt engelskt kommando. Inga separata stora stopp-/omstartsknappar för discovery eller framträdande overlay.
 2. Tillgängliga mottagare visas med namn, typ, gruppinformation där den faktiskt kan hämtas och aktuell status. Ett HomePod-par exponeras som en logisk stereomottagare när protokollet ger tillräcklig information. Namn från Apple Hem är inte garanterat samma som mDNS-namn.
-3. Användaren kryssar i en eller flera mottagare och trycker Starta. Vid behov visas parkoppling/PIN. Inga externa mottagare kontaktas för parkoppling enbart därför att de upptäckts.
+3. Användaren kryssar i en eller flera mottagare och trycker Start. Vid behov visas parkoppling/PIN. Inga externa mottagare kontaktas för parkoppling enbart därför att de upptäckts.
 4. RoomFlow förbereder ljudroutning, bekräftar sessioner och börjar överföra. Lokalt uppspelningsljud ska inte höras samtidigt. Förberedelse får inte förväxlas med aktiv uppspelning.
 5. Varje logisk mottagare har en volymkontroll och ett vertikalt delayreglage 0–1000 ms med 5 ms steg, numeriskt värde och tangentbordsstyrning. Gemensam volym påverkar alla aktivt valda mottagare enligt kontraktet nedan. Delay tillämpas live under musik, även när det minskas.
 6. Stopp avslutar överföring, återställer routing och lämnar appen öppen. Bortkopplade mottagare återansluts endast efter en ny användaråtgärd.
-7. Minimera-knappen gömmer fönstret till systemfältet och stoppar discoveryfrågor, sökloopar och lyssnare. Befintligt ljud och dess nödvändiga RTSP/RTP/PTP/keepalive fortsätter. Öppna från ikonen visar samma fönster och får starta en ny begränsad skanningsomgång. Snabba växlingar får inte skapa dubbla loopar; pausad discovery får inte ge falskt offline för aktiva ljudmottagare. Systemfältsmenyn innehåller Öppna, Stoppa ljud och Avsluta. Ikonen har textbaserad status.
+7. Minimera-knappen gömmer fönstret till systemfältet och stoppar discoveryfrågor, sökloopar och lyssnare. Befintligt ljud och dess nödvändiga RTSP/RTP/PTP/keepalive fortsätter. Open från ikonen visar samma fönster och får starta en ny begränsad skanningsomgång. Snabba växlingar får inte skapa dubbla loopar; pausad discovery får inte ge falskt offline för aktiva ljudmottagare. Systemfältsmenyn innehåller Open, Stop audio och Exit. Ikonen har textbaserad status.
 8. Stängningskrysset avslutar appen och dess ägda hjälpprocesser efter ljudstädning. Det är aldrig en genväg till att gömma appen. Ingen autostart, ingen anslutning vid nästa programstart och ingen automatisk återanslutning i v1.
 
-Lokaliseringsspråk för v1: svenska. Kodidentifierare, tekniska kontrakt och JSON använder engelska för konsekvens. UI ska vara användbart med tangentbord, skärmläsare och Windows skalning 100–200 procent. Fel visas med konkret orsak och återhämtningsåtgärd.
+Lokaliseringsspråk för v1: engelska enligt direkt användarbeslut 2026-10-25; tidigare svensk-UI-krav är ersatta. Kodidentifierare, tekniska kontrakt och JSON använder engelska för konsekvens. UI ska vara användbart med tangentbord, skärmläsare och Windows skalning 100–200 procent. Fel visas med konkret orsak och återhämtningsåtgärd.
 
 ## 3. Avgränsning
 
 Ingår: stereo systemljud, vanlig LAN-anslutning, flera mottagare, HomePod-stereopar, volym, systemfält, återställning, diagnostik och self-contained distribution. Funktionen ska beskriva eventuell hörbar fördröjning ärligt; v1 lovar inte låg latens för spel, videosynk eller samtal.
 
-Senare versioner: autostart, autoanslutning/återanslutning, egna sparade rumsgrupper, egen musikspelare, val av enskild källapp, ARM64, Windows 10, video/skärmspegling, EQ, molntjänst och fjärrstyrning. Live tillägg/borttagning av mottagare mitt i en session är inte ett fast v1-krav; om motorn inte klarar det används tydligt Apply/Starta om-flöde som kräver användaråtgärd.
+Senare versioner: autostart, autoanslutning/återanslutning, egna sparade rumsgrupper, egen musikspelare, val av enskild källapp, ARM64, Windows 10, video/skärmspegling, EQ, molntjänst och fjärrstyrning. Live tillägg/borttagning av mottagare mitt i en session är inte ett fast v1-krav; om motorn inte klarar det används tydligt Apply/Restart-flöde som kräver användaråtgärd.
 
 ## 4. Målmiljö och inventering
 
@@ -67,7 +69,7 @@ Förstahandsval för GUI är WPF på `net10.0-windows`, med NotifyIcon via Windo
 | RoomFlow.WindowsAudio | WASAPI, format/resampling, enhetsnotifieringar och routing/återställning | AirPlay-kryptering eller GUI |
 | RoomFlow.AirPlay | Upptäckt, förmågor, parning och motoradapter | UI eller godtyckliga ljudenhetsändringar |
 | RoomFlow.EngineHost | Vid behov native process/DLL och versionssatt IPC | Obegränsad åtkomst till användarens filer |
-| RoomFlow.App | Svenska vyer, kommandon, tillgänglighet och systemfält | Direkt nätverks- eller ljudimplementation |
+| RoomFlow.App | Engelska vyer, kommandon, tillgänglighet och systemfält | Direkt nätverks- eller ljudimplementation |
 | RoomFlow.Tests | Kravtester, felinjektion, protokollfixtures och livscykel | Att utge mocks för hårdvarubevis |
 | tools/diagnostics | Upptäckt, sanerad rapport, hårdvaruprov | Hemligheter eller automatisk högtalaranslutning |
 

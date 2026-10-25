@@ -69,7 +69,7 @@ public sealed class MdnsTransport : IMdnsTransport
             catch (SocketException) { socket?.Dispose(); Interlocked.Increment(ref _errors); }
         }
         if (_listeners.Count == 0) throw new RoomFlow.Core.RoomFlowException(RoomFlow.Core.ErrorCode.DiscoveryUnavailable,
-            "mDNS kunde inte öppnas. Kontrollera nätverksanslutningen och brandväggens åtkomst för RoomFlow.");
+            "mDNS could not start. Check the network connection and firewall access for RoomFlow.");
     }
 
     private async Task ReceiveAsync(Listener listener, CancellationToken token)

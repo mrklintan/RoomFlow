@@ -9,7 +9,7 @@ public sealed class UnavailableSystemAudioCapture : ISystemAudioCapture
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await Task.FromException(new RoomFlowException(ErrorCode.CaptureFailed, "Systemljudsfångst är inte implementerad."));
+        await Task.FromException(new RoomFlowException(ErrorCode.CaptureFailed, "System audio capture is not implemented."));
         yield break;
     }
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -17,7 +17,7 @@ public sealed class UnavailableSystemAudioCapture : ISystemAudioCapture
 
 public sealed class UnavailableAudioRouting : IAudioRouting
 {
-    private static RoomFlowException Missing() => new(ErrorCode.RoutingFailed, "Ljudroutning är inte implementerad.");
+    private static RoomFlowException Missing() => new(ErrorCode.RoutingFailed, "Audio routing is not implemented.");
     public Task<RoutingLease> PrepareAsync(CancellationToken cancellationToken) => Task.FromException<RoutingLease>(Missing());
     public Task CommitAsync(RoutingLease lease, CancellationToken cancellationToken) => Task.FromException(Missing());
     public Task RestoreAsync(RoutingLease lease, CancellationToken cancellationToken) => Task.FromException(Missing());

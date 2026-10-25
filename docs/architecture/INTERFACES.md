@@ -46,7 +46,7 @@ keepalive har eget ägarskap och cancellation; discovery-stop är inte ISessionC
 
 P02:s VM använder controllern och en gemensam scan-knapp. P06 kopplar verkliga minimera/öppna-händelser
 till Pause/Resume och verifierar paketfrånvaro under minimering. Timeout minimerar aldrig fönstret och
-startar inte om scan. Svenska tooltip/automation-namn följer knappen; snabb manuell/visibility-växling
+startar inte om scan. Engelska tooltip/automation-namn följer knappen; snabb manuell/visibility-växling
 får inte öppna samtidiga lyssnare. Se ADR 0005. Transportens adapterkontroll är separat från frågeplanering;
 MdnsQueryPlanner använder backoff, TTL-förnyelse och Known-Answer Suppression enligt RFC 6762.
 
@@ -58,4 +58,4 @@ Versionssatt JSON/pipe-protokoll för kommandon/händelser, separerat från bin�
 
 ## Felkontrakt
 
-Använd strukturerade felkoder för DiscoveryUnavailable, PairingRequired/Rejected, UnsupportedReceiver, StereoUnsupported, ClockSyncFailed, CaptureFailed, RoutingFailed, EngineExited och RestoreFailed. Användaren får begriplig svensk text. Teknisk diagnostik innehåller sanerade detaljer. Avbrytning är ett normalt utfall och ska inte rapporteras som okänd krasch.
+Använd strukturerade felkoder för DiscoveryUnavailable, PairingRequired/Rejected, UnsupportedReceiver, StereoUnsupported, ClockSyncFailed, CaptureFailed, RoutingFailed, EngineExited och RestoreFailed. Användaren får begriplig engelsk text. Teknisk diagnostik innehåller sanerade detaljer. Avbrytning är ett normalt utfall och ska inte rapporteras som okänd krasch.

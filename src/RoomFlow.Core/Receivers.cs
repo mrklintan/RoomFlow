@@ -42,7 +42,7 @@ public sealed record LogicalReceiver(
     bool StereoConfirmed, GroupEvidence GroupEvidence)
 {
     public ReceiverGrouping Grouping { get; init; }
-    public string Status { get; init; } = "Ljudstöd är inte verifierat.";
+    public string Status { get; init; } = "Audio support is not verified.";
 }
 
 public sealed record DiscoveryChange(DiscoveryChangeKind Kind, ReceiverDescriptor Receiver);

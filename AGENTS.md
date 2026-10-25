@@ -44,7 +44,7 @@ Denna rollfördelning följer användarens direkta korrigering 2026-10-25, dokum
 - Kryssval av flera mottagare. Ett befintligt stereopar ska inte bli två oberoende monohögtalare.
 - Per mottagare-volym samt gemensam volym. Val av mottagare och start kräver användaråtgärd.
 - Per logisk mottagare/stereopar: extra delay 0–1000 ms i 5 ms steg, vertikalt reglage och numeriskt värde. Ändring tillämpas under pågående musik utan paus, omstart, FLUSH eller ny session, även vid minskning. Statiskt startargument är inte godkänt. Gemensam protokollklocka krävs fortfarande.
-- Minimera gömmer fönstret till systemfältet. Krysset och Avsluta avslutar processen efter städning. Ingen autostart eller automatisk återanslutning.
+- Minimera gömmer fönstret till systemfältet. Krysset och Exit avslutar processen efter städning. Ingen autostart eller automatisk återanslutning.
 - Laptopens högtalare är tysta under aktiv AirPlay. Ändrad ljudroutning ska återställas på stopp, fel och avslut, samt kunna repareras efter processkrasch.
 - Återställd ljudroutning är inte samma sak som återanslutning till AirPlay.
 - Ingen discovery när minimerad till systemfältet; stoppa frågor/lyssnare utan att stoppa befintligt ljud. Varje scanomgång slutar efter högst 60 s utan automatisk minimering/återkommande scan. Samma diskreta knapp stoppar med spinner eller startar om med omstartsikon. Separat cancellation, historisk liststatus och inga dubbla loopar; DISC-03/04 och ADR 0005.
@@ -59,3 +59,7 @@ Denna rollfördelning följer användarens direkta korrigering 2026-10-25, dokum
 - Ljudfångst som Windows blockerar för skyddat innehåll ska hanteras som en begränsning, inte kringgås.
 - Följ sandboxregler. `C:\Git` och nätverk kan kräva `require_escalated`; tidigare sandboxfel bevisar inte att GitHub-token eller SDK saknas.
 - Ingen produktionsklar release före alla slutgiltiga hårdvarugater. Oberoende delarbete får fortgå när en viss hårdvarukontroll väntar, men kravet och statusen får inte döljas.
+
+## Product language — direct user decision, 2026-10-25
+
+Use English for all UI text, status/errors, tooltips, accessibility names, diagnostics, code identifiers/comments and tests. Earlier Swedish-UI requirements are superseded by [ADR 0006](docs/decisions/0006-english-product-language.md). Preserve user/network receiver names exactly and historical review/handoff quotations. Coordination with the user remains Swedish.

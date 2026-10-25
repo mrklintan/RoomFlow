@@ -51,7 +51,7 @@ public sealed class SessionCoordinator(ISessionPipelineFactory factory) : ISessi
         ArgumentNullException.ThrowIfNull(requested);
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromException<DelayState>(new RoomFlowException(ErrorCode.LiveDelayUnsupported,
-            "Löpande delayjustering är inte implementerad."));
+            "Live delay adjustment is not implemented."));
     }
 
     private Task RequestStop(bool close, CancellationToken cancellationToken)
@@ -96,7 +96,7 @@ public sealed class SessionCoordinator(ISessionPipelineFactory factory) : ISessi
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { cancelled = true; }
         catch (RoomFlowException ex) { failure = new(ex.Code, ex.Message); }
-        catch (Exception) { failure = new(ErrorCode.SessionFailed, "Sessionen kunde inte startas. Försök starta igen."); }
+        catch (Exception) { failure = new(ErrorCode.SessionFailed, "The session could not start. Try starting again."); }
 
         var cleanupErrors = pipeline is null ? ImmutableArray<SessionError>.Empty : await CleanupAsync(pipeline).ConfigureAwait(false);
         lock (_sync)
@@ -139,10 +139,10 @@ public sealed class SessionCoordinator(ISessionPipelineFactory factory) : ISessi
     {
         var errors = ImmutableArray.CreateBuilder<SessionError>();
         try { await pipeline.StopAsync(CancellationToken.None).ConfigureAwait(false); }
-        catch (Exception) { errors.Add(new(ErrorCode.SessionFailed, "Sessionen kunde inte stoppas helt. Försök stoppa igen.")); }
+        catch (Exception) { errors.Add(new(ErrorCode.SessionFailed, "The session could not stop completely. Try stopping again.")); }
         // Always attempt restore, even if engine shutdown fails.
         try { await pipeline.RestoreAsync(CancellationToken.None).ConfigureAwait(false); }
-        catch (Exception) { errors.Add(new(ErrorCode.RestoreFailed, "Ljudroutningen kunde inte återställas. Försök stoppa igen.")); }
+        catch (Exception) { errors.Add(new(ErrorCode.RestoreFailed, "Audio routing could not be restored. Try stopping again.")); }
         return errors.ToImmutable();
     }
 }

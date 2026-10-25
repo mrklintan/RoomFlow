@@ -28,7 +28,7 @@ try
 }
 catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or IOException or UnauthorizedAccessException)
 {
-    Console.Error.WriteLine("Ogiltiga argument. Välj 3–60 sekunder och nya utdatafiler i befintliga mappar. Rådata måste ligga utanför Git och länkar.");
+    Console.Error.WriteLine("Invalid arguments. Choose 3–60 seconds and new output files in existing directories. Raw data must be outside Git repositories and linked paths.");
     return 2;
 }
 
@@ -47,7 +47,7 @@ try
 catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
 catch (Exception ex) when (ex is RoomFlowException or System.Net.Sockets.SocketException or System.Net.NetworkInformation.NetworkInformationException)
 {
-    Console.Error.WriteLine("Upptäckten kunde inte genomföras. Kontrollera LAN och åtkomst till UDP 5353; inga brandväggsregler har ändrats.");
+    Console.Error.WriteLine("Discovery failed. Check the LAN and access to UDP 5353; no firewall rules were changed.");
     return 3;
 }
 try
@@ -63,10 +63,10 @@ try
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
 {
-    Console.Error.WriteLine("Rapporten kunde inte sparas fullständigt. Kontrollera målmappar och ledigt utrymme.");
+    Console.Error.WriteLine("The report could not be saved completely. Check the destination directories and free space.");
     return 4;
 }
-Console.WriteLine($"Upptäckta fysiska identiteter: {receivers.Count}. Logiska poster: {ReceiverProjection.Logical(receivers.Values).Length}.");
-Console.WriteLine($"mDNS-gränssnitt: {discovery.Statistics.JoinedInterfaces}. Mottagna paket: {discovery.Statistics.Received}. Transportfel: {discovery.Statistics.TransportErrors}.");
-Console.WriteLine("Sanerad rapport sparad. Inga mottagare har parkopplats eller anslutits för ljud.");
+Console.WriteLine($"Discovered physical identities: {receivers.Count}. Logical entries: {ReceiverProjection.Logical(receivers.Values).Length}.");
+Console.WriteLine($"mDNS interfaces: {discovery.Statistics.JoinedInterfaces}. Received packets: {discovery.Statistics.Received}. Transport errors: {discovery.Statistics.TransportErrors}.");
+Console.WriteLine("Sanitized report saved. No receivers were paired or connected for audio.");
 return discovery.Statistics.JoinedInterfaces == 0 ? 3 : 0;
