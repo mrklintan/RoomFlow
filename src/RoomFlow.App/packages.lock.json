@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "roomflow.airplay": {
+        "type": "Project",
+        "dependencies": {
+          "RoomFlow.Core": "[1.0.0, )"
+        }
+      },
+      "roomflow.application": {
+        "type": "Project",
+        "dependencies": {
+          "RoomFlow.Core": "[1.0.0, )"
+        }
+      },
+      "roomflow.core": {
+        "type": "Project"
+      },
+      "roomflow.windowsaudio": {
+        "type": "Project",
+        "dependencies": {
+          "RoomFlow.Core": "[1.0.0, )"
+        }
+      }
+    },
+    "net10.0-windows7.0/win-x64": {}
+  }
+}

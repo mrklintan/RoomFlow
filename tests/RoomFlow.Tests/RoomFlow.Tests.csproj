@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="[17.14.1]" />
+    <PackageReference Include="xunit" Version="[2.9.3]" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="[3.1.4]" PrivateAssets="all" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/RoomFlow.Application/RoomFlow.Application.csproj" />
+    <ProjectReference Include="../../src/RoomFlow.AirPlay/RoomFlow.AirPlay.csproj" />
+    <ProjectReference Include="../../src/RoomFlow.WindowsAudio/RoomFlow.WindowsAudio.csproj" />
+  </ItemGroup>
+</Project>
