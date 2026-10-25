@@ -16,6 +16,14 @@ Designkontrakt för P01. Exakta C#-signaturer etableras i P01; förändringar av
 
 ## Tjänster
 
+P02 preciserar upptäcktsmodellen genom [ADR 0003](../decisions/0003-discovery-and-engine-gate.md):
+`ServiceAdvertisement` bevarar adapter, SRV-port, adresser, TXT och TTL lokalt. `ReceiverIdentityEvidence`
+skiljer annonserat deviceid/RAOP-prefix från tillfällig observation utan stabilt ID. Sådan observation får inte
+användas som beständig mottagarnyckel. `ReceiverCapabilities` bevarar hela gruppfält och annonserade bits;
+de bevisar inte fungerande transport. `ReceiverGrouping` skiljer single/advertised/incomplete/conflicting.
+`StereoConfirmed` förblir false tills separat motor/hårdvarubevis finns. Råa DTO:er får aldrig användas direkt
+som supportexport; `DiscoveryReport.Sanitize` producerar en separat positivt filtrerad modell.
+
 | Gränssnitt | In-/utdata | Kontrakt |
 |---|---|---|
 | IReceiverDiscovery | Avbrytbar ström av tillagda/ändrade/borttagna annonser | Ingen parkoppling eller ljudstart; begränsa parserstorlek; hantera IPv4/IPv6/adaptrar |

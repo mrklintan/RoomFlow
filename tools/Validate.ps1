@@ -27,7 +27,7 @@ try {
     Invoke-Dotnet 'restore' @('restore', 'RoomFlow.slnx', '--locked-mode')
     Invoke-Dotnet 'build' @('build', 'RoomFlow.slnx', '-c', 'Release', '--no-restore')
     Invoke-Dotnet 'test' @('test', 'RoomFlow.slnx', '-c', 'Release', '--no-build', '--no-restore',
-        '--logger', 'trx;LogFileName=p01.trx', '--results-directory', (Join-Path $evidence 'test-results'))
+        '--logger', 'trx;LogFileName=roomflow.trx', '--results-directory', (Join-Path $evidence 'test-results'))
     Invoke-Dotnet 'publish' @('publish', 'src/RoomFlow.App/RoomFlow.App.csproj', '-c', 'Release',
         '-r', 'win-x64', '--self-contained', 'true', '--no-restore', '--output', $publish)
     Invoke-Dotnet 'packages' @('list', 'RoomFlow.slnx', 'package', '--include-transitive', '--format', 'json', '--no-restore')
@@ -38,9 +38,9 @@ try {
     $dirty = [bool](& git status --porcelain)
     [ordered]@{ sourceCommit = $commit; dirtyWorkingTree = $dirty; sdk = $sdk; runPath = $runRoot;
         utc = [DateTime]::UtcNow.ToString('o'); appSmokeSkipped = [bool]$SkipAppSmoke;
-        scope = 'P01 foundation; no hardware support verified; unsigned development build.' } |
+        scope = 'P02 discovery; no audio support verified; unsigned development build. LAN evidence recorded separately.' } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'build-provenance.json') -Encoding utf8
     [ordered]@{ runPath = $runRoot; evidencePath = $evidence; publishPath = $publish } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/latest-validation.json') -Encoding utf8
-    Write-Host "P01 validation passed. Evidence: $evidence"
+    Write-Host "RoomFlow validation passed. Evidence: $evidence"
 } finally { Pop-Location }

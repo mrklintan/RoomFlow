@@ -2,7 +2,7 @@
 
 ## Mål och evidens
 
-Primärmål är användarens två HomePod som redan är stereopar i Vardagsrum, visat som Högtalare Par i Apple Hem. De ska inte avparas. Verkliga nätverks-ID:n, firmware och annonser fastställs i P02. Övriga mottagare enligt PRODUCTION används endast när tillgängliga; Badrums Lilla HomePod är i bilden utan svar.
+Primärmål är användarens två HomePod som redan är stereopar i Vardagsrum, visat som Högtalare Par i Apple Hem. De ska inte avparas. P02 har observerat två `AudioAccessory6,1` med samma `tsid`; råa mål-ID:n finns endast i lokal privat inventering. Annonsversion är inte automatiskt firmwareversion. Se [P02-inventeringen](P02-INVENTORY.md) för aktuell evidens och kvarstående bekräftelse. Övriga mottagare enligt PRODUCTION används endast när tillgängliga; Badrums Lilla HomePod är i bilden utan svar.
 
 Varje prov sparar datum, appens fullständiga Git-SHA, paketets SHA-256, Windowsversion, motorversion, mottagarnas modell/firmware, relevanta krav-ID, steg, förväntat och faktiskt resultat samt vem som lyssnade. Hemligheter och råa nätverksuppgifter stannar lokalt. En maskinellt lyckad anslutning bevisar inte hörbart ljud eller rätt kanaler.
 
@@ -50,7 +50,7 @@ Musikprovet är inte tillräckligt för L/R-verifikation. Använd en egen kort, 
 ## H04D – live delay (P05D)
 
 1. Spela referensmusiken kontinuerligt på minst två logiska mottagare, inklusive primärparet. Anteckna befintliga session-ID:n och grundsynk.
-2. En Sony-soundbar har enligt användaren senare ljud genom post-processing. När den finns tillgänglig behåll den som referens och lägg delay på snabbare mottagare; modell/rum ska verifieras och inte gissas från bilden.
+2. Användarens signalväg är AirPlay → Sony 75-tums BRAVIA 5 (2025) → HTS60.CEL/HT-S60. Välj TV:n som AirPlay-mål och behåll den nedströms ljudkedjan som sen referens. Lägg delay på snabbare mottagare. Exakt TV-ID/firmware och kabelväg ska dokumenteras; ljudlatensen måste mätas och inte härledas från modellnamnet.
 3. Ändra en mottagare i 5ms-steg från 0 uppåt och nedåt medan användaren lyssnar. Verifiera faktisk förändrad relativ tid, rätt mottagare och bibehållen stereo.
 4. Prova även 0→1000→0 samt snabba reglageändringar. Inget stopp, paus, FLUSH, nytt session-ID, omparning eller avsiktlig tyst lucka. Kontrollera mjuk övergång och skillnad mellan begärt/tillämpat värde.
 5. Mät tillämpad extra delay med känd signal och bevara kontinuitets-/timingbevis. Användarens upplevda förbättring registreras separat. En reglageposition bevisar inte delay.

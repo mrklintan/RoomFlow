@@ -40,12 +40,15 @@ Användarens bild från Apple Hem visar:
 | Rum | Namn i bilden | Typ/betydelse | Prioritet |
 |---|---|---|---|
 | Vardagsrum | Högtalare Par | Användaren bekräftar två HomePod, vänster och höger | Primär hårdvarugate |
-| Vardagsrum | Apple TV | Apple TV, modell okänd | Ytterligare mottagare |
-| Martin rum | ATV | Apple TV, modell okänd | Ytterligare mottagare |
-| Kök | Högtalare | Exakt mottagarmodell okänd | Inventeras före stödutfästelse |
-| Badrum | Lilla HomePod | HomePod; bilden anger Inget svar | Testas när tillgänglig |
+| Vardagsrum | Apple TV | Användarbeteckning MQD22HY/A | Ytterligare mottagare |
+| Martin rum | ATV | Korrigerad användarbeteckning MLNC2SZ/A | Ytterligare mottagare |
+| Kök | Högtalare | Belkin Soundform AirPlay 2 Adapter; exakt SKU okänd | Ytterligare mottagare |
+| Badrum | Lilla HomePod | Korrigerad användarbeteckning MY5H2DN/A; bilden anger Inget svar | Testas när tillgänglig |
+| Sony-kedjan | BRAVIA 5 | 75 tum, 4K Mini-LED, 2025 enligt användaren; exakt tekniskt modell-ID okänt | TV:n är AirPlay-mål |
 
-Användaren har senare nämnt en Sony-soundbar med hörbar intern post-processing. Exakt modell och koppling till enheten i bilden är okända och ska inte gissas. Den används som akustisk referens för delayprov när tillgänglig.
+Användaren har bekräftat signalvägen AirPlay → Sony BRAVIA 5-TV → HTS60.CEL/HT-S60. Soundbaren är nedströms, inte en separat AirPlay-mottagare. Kabelväg och firmware är okända. TV/soundbar-kedjan används som sen akustisk referens i P05D/H04D när tillgänglig; övriga mottagare fördröjs under pågående musik.
+
+P02:s passiva LAN-prov 2026-10-25 såg fyra fysiska identiteter: två `AudioAccessory6,1` med gemensamt `tsid`, en `AppleTV6,2` och en `SOUNDFORM AirPlay2 Adapter`. AirPlay/RAOP-annonserna gav tre logiska poster. Detta verifierar annonser, inte ljud, L/R-transport eller samtliga rum. Se [inventering och öppna kontroller](testing/P02-INVENTORY.md). Tidigare sannolika serienummer utelämnas från repo och export.
 
 Bilden är en inventeringskälla, inte bevis för nätverksåtkomst, firmware eller AirPlay-kompatibilitet. P02 ska läsa nätverksannonser och fastställa verkliga ID:n utan att ändra parkoppling, gruppering eller högtalarnamn. RoomFlow ska inte skapa eller upplösa HomePod-stereopar.
 

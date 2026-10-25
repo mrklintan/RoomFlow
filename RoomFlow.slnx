@@ -9,4 +9,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/RoomFlow.Tests/RoomFlow.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/diagnostics/RoomFlow.Diagnostics.csproj" />
+  </Folder>
 </Solution>
