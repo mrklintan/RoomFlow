@@ -49,7 +49,10 @@ existing memory latch, terminates only the owned Job, cancels lifetime and abort
 does no JSON/observer wait. Cleanup drains pending I/O and the cancellation timer before recording
 termination-transition.json with original arm/due, write, schedule/fire, first trigger/latch,
 helper entry and drain ticks. The observer checks both standalone fault records against embedded
-records. Configuration alone or timing alone is insufficient.
+records. Configuration alone or timing alone is insufficient. The observer also compares original arm ticks
+across creation/resume/Inspect checkpoints. Pipe-close/token-callback scheduling races consult the
+immutable expected first stop; explicit packet/raw accounting exceptions retain priority and the
+full fault/lifetime oracle is still mandatory. Cancellation delay rounds upward to its fixed due.
 
 ## Case-specific qualification
 

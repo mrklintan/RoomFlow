@@ -72,9 +72,30 @@ public sealed class IndependentContainmentBudgetTests
         Assert.False(result.Reaped); Assert.True(gate.IsOccupied); Assert.Equal(0, lease.TreeWaits);
     }
 
+    [Theory]
+    [InlineData("pipe")]
+    [InlineData("disposed")]
+    [InlineData("cancel")]
+    [InlineData("packet")]
+    [InlineData("accounting")]
+    public async Task FirstOwnedStopHandlesPipeTokenRaceButNeverErasesTypedEarlierCause(string error)
+    {
+        var primary = new AccountingRejection(AccountingReason.QueryFailed, AccountingStatus.Incomplete, AccountingPhase.PreInspect, 5);
+        var lease = new BudgetLease { ExpectedStop = true, InspectError = error, Primary = error == "accounting" ? primary : null };
+        var session = new HelperPreflightSession(lease, new HelperOwnershipGate().Reserve(), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(3));
+        var result = await session.RunAsync();
+        Assert.True(result.Reaped);
+        if (error == "packet") Assert.Equal(HelperRejectionReason.InvalidControlFrame, result.Reason);
+        else if (error == "accounting") { Assert.Equal(primary, result.PrimaryAccountingRejection); Assert.Equal(5, result.NativeError); }
+        else Assert.Equal(HelperPreflightOutcome.Cancelled, result.Outcome);
+    }
+
     private sealed class BudgetLease : IContainedHelperLease, IIndependentContainmentBudget, IProcessAccountingRejectionSource
     {
         public int ProcessId => 20;
+        public bool ExpectedStop { get; init; }
+        public bool ExpectedBlockedStop => ExpectedStop;
+        public string? InspectError { get; init; }
         public TimeSpan Remaining { get; set; } = TimeSpan.FromSeconds(3);
         public TimeSpan RemainingReapBudget => Remaining;
         public bool ExpireAtRelease { get; init; }
@@ -90,6 +111,13 @@ public sealed class IndependentContainmentBudgetTests
         {
             var packet = HelperControlPacket.Decode(bytes);
             if (packet.Kind == HelperControlKind.Inspect && Primary is not null) throw new ProcessAccountingRejectedException(Primary);
+            if (packet.Kind == HelperControlKind.Inspect && InspectError is not null)
+                throw InspectError switch
+                {
+                    "pipe" => new EndOfStreamException(), "disposed" => new ObjectDisposedException("synthetic"),
+                    "cancel" => new OperationCanceledException(), "packet" => new InvalidDataException(),
+                    _ => new IOException("Synthetic pipe abort.")
+                };
             return Task.FromResult<ReadOnlyMemory<byte>>((packet with
             { Kind = packet.Kind == HelperControlKind.Inspect ? HelperControlKind.Inspected : HelperControlKind.Hello }).Encode());
         }

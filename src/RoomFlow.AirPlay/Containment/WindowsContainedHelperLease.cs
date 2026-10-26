@@ -43,6 +43,9 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     private string? _evidenceDirectory;
     public TimeSpan RemainingReapBudget => _stopState?.First is not { } first ? TimeSpan.FromSeconds(3) :
         TimeSpan.FromSeconds(3) - Stopwatch.GetElapsedTime(first.Timestamp);
+    public bool ExpectedBlockedStop => _case == ContainmentCase.Cancellation
+        ? _stopState?.First?.Trigger == StopTrigger.CancellationInjection
+        : _case == ContainmentCase.Deadline && _stopState?.First?.Trigger == StopTrigger.WorkDeadline;
     public int ProcessId { get; private set; }
     public bool DeadlineExpired { get; private set; }
     public int KillError { get; private set; }
@@ -242,7 +245,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                     {
                         _stopState.RecordCancellationFire(Stopwatch.GetTimestamp());
                         Stop(StopTrigger.CancellationInjection);
-                    }, null, TimeSpan.FromSeconds(Math.Max(0, (_stopState.CancellationDueAt - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency)), Timeout.InfiniteTimeSpan);
+                    }, null, TimeSpan.FromMilliseconds(Math.Ceiling(Math.Max(0, (_stopState.CancellationDueAt - Stopwatch.GetTimestamp()) * 1000d / Stopwatch.Frequency))), Timeout.InfiniteTimeSpan);
                 }
             }
             var response = await ControlFrame.ReadAsync(pipe, linked.Token).ConfigureAwait(false);

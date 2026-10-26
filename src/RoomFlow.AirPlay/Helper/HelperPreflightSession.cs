@@ -18,6 +18,7 @@ public interface IContainedHelperLease
 public interface IIndependentContainmentBudget
 {
     TimeSpan RemainingReapBudget { get; }
+    bool ExpectedBlockedStop => false;
 }
 
 public enum HelperPreflightOutcome { Inspected, Cancelled, DeadlineExceeded, ProtocolRejected, Failed, AccountingRejected }
@@ -94,17 +95,26 @@ public sealed class HelperPreflightSession
             token.ThrowIfCancellationRequested();
             outcome = HelperPreflightOutcome.Inspected;
         }
-        catch (OperationCanceledException) when (linked.IsCancellationRequested)
+        catch (OperationCanceledException) when (linked.IsCancellationRequested || caller.IsCancellationRequested ||
+            (_lease is IIndependentContainmentBudget { ExpectedBlockedStop: true }))
         {
-            outcome = caller.IsCancellationRequested || _stop.IsCancellationRequested
+            outcome = caller.IsCancellationRequested || _stop.IsCancellationRequested ||
+                _lease is IIndependentContainmentBudget { ExpectedBlockedStop: true }
                 ? HelperPreflightOutcome.Cancelled : HelperPreflightOutcome.DeadlineExceeded;
         }
         catch (ProcessAccountingRejectedException error)
         { outcome = HelperPreflightOutcome.AccountingRejected; accounting = error.Rejection; nativeError = accounting.NativeError; }
         catch (HelperRejectionException error)
         { outcome = HelperPreflightOutcome.ProtocolRejected; reason = error.Reason; nativeError = error.NativeError; }
-        catch (EndOfStreamException) { outcome = HelperPreflightOutcome.Failed; reason = HelperRejectionReason.PeerExited; }
         catch (InvalidDataException) { outcome = HelperPreflightOutcome.ProtocolRejected; reason = HelperRejectionReason.InvalidControlFrame; }
+        // The owned Job may close the pipe before linked-token callbacks are scheduled.
+        // Explicit raw accounting/packet causes above retain priority; the full negative
+        // oracle still requires actual installed fault/first-trigger/exit evidence.
+        catch (IOException) when (_lease is IIndependentContainmentBudget { ExpectedBlockedStop: true })
+        { outcome = HelperPreflightOutcome.Cancelled; }
+        catch (ObjectDisposedException) when (_lease is IIndependentContainmentBudget { ExpectedBlockedStop: true })
+        { outcome = HelperPreflightOutcome.Cancelled; }
+        catch (EndOfStreamException) { outcome = HelperPreflightOutcome.Failed; reason = HelperRejectionReason.PeerExited; }
         catch (Exception) { outcome = HelperPreflightOutcome.Failed; }
         // Caller cancellation must never suppress termination/reaping.
         bool reaped = await ReapCoreAsync().ConfigureAwait(false);
