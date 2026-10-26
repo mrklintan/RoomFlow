@@ -59,3 +59,11 @@ Versionssatt JSON/pipe-protokoll för kommandon/händelser, separerat från bin�
 ## Felkontrakt
 
 Använd strukturerade felkoder för DiscoveryUnavailable, PairingRequired/Rejected, UnsupportedReceiver, StereoUnsupported, ClockSyncFailed, CaptureFailed, RoutingFailed, EngineExited och RestoreFailed. Användaren får begriplig engelsk text. Teknisk diagnostik innehåller sanerade detaljer. Avbrytning är ett normalt utfall och ska inte rapporteras som okänd krasch.
+
+## P03 nonactivating helper and pair foundation
+
+See [ADR0010](../decisions/0010-owned-helper-preuse-design.md) for the proposed owned-helper/pre-use design
+and [P03 foundation](../development/P03-FOUNDATION.md) for implementation boundaries. The managed packet codec,
+reservation/preflight seam and stereo acknowledgement barrier are not wired to the app. No launcher, native
+permit, device transport or credential backend is implemented; existing core service signatures and runtime
+capability flags are unchanged. Native use requires independent design acceptance and a separate assignment.
