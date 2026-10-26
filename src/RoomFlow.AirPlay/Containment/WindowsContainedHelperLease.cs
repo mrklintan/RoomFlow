@@ -12,7 +12,7 @@ using static RoomFlow.AirPlay.Containment.WindowsContainmentNative;
 namespace RoomFlow.AirPlay.Containment;
 
 [SupportedOSPlatform("windows")]
-public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProcessAccountingRejectionSource
+public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProcessAccountingRejectionSource, IIndependentContainmentBudget
 {
     private readonly PinnedContainmentPackage _package;
     private readonly ContainmentCase _case;
@@ -39,6 +39,10 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     public LaunchFault LaunchFault { get; private set; }
     private InertProcessIdentity? _ownerIdentity;
     private long _armedAt, _terminationAt, _reapedAt;
+    private BlockedStopState? _stopState;
+    private string? _evidenceDirectory;
+    public TimeSpan RemainingReapBudget => _stopState?.First is not { } first ? TimeSpan.FromSeconds(3) :
+        TimeSpan.FromSeconds(3) - Stopwatch.GetElapsedTime(first.Timestamp);
     public int ProcessId { get; private set; }
     public bool DeadlineExpired { get; private set; }
     public int KillError { get; private set; }
@@ -55,6 +59,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
 
     public void Initialize(string evidenceDirectory, CancellationToken caller)
     {
+        if (!ContainmentCasePolicy.Allowed(_case)) throw new ArgumentException("Case remains held.");
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || IntPtr.Size != 8)
             throw new PlatformNotSupportedException("The containment package requires Windows 11 x64.");
         if (_package.Manifest.WindowsBuild != Environment.OSVersion.VersionString)
@@ -63,8 +68,10 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
         var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = JobFlags, ActiveProcesses = 2 }, JobMemory = 512u * 1024 * 1024 };
         Check(SetInformationJobObject(_job, 9, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()));
         _terminationLatch = new TerminationLatch(Path.Combine(evidenceDirectory, "termination-latch.bin"), true);
-        _caller = caller.Register(() => _terminate.Set());
         _armedAt = Stopwatch.GetTimestamp();
+        _stopState = new(_armedAt, Stopwatch.Frequency);
+        _evidenceDirectory = evidenceDirectory;
+        _caller = caller.Register(() => Stop(StopTrigger.CallerCancellation));
         _watchdog = new Thread(Watch) { IsBackground = true, Name = "RoomFlow inert helper deadline" };
         _watchdog.Start(); // Independent of pipe/native worker and armed BEFORE process creation.
         string pipeName = "RoomFlow-P03-" + Guid.NewGuid().ToString("N");
@@ -84,9 +91,11 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
         Stage = "Attributes";
         _parent = OpenProcess(QueryAndSynchronize, true, (uint)Environment.ProcessId); Valid(_parent);
         _ownerIdentity = new(Environment.ProcessId, CreationTime(_parent));
-        if (_case == ContainmentCase.Inspection)
+        if (ContainmentCasePolicy.Allowed(_case))
         {
             _accounting = new(_package, _job, _ownerIdentity, evidenceDirectory);
+            if (_accounting.Binding.Request.Case != _case.ToString())
+                throw new ProcessAccountingRejectedException(new(AccountingReason.WrongRun, AccountingStatus.Incomplete, AccountingPhase.Initialization));
             _accounting.CaptureAndCoverAsync("baseline", Lifetime).GetAwaiter().GetResult();
         }
         LaunchFault = _case switch
@@ -112,7 +121,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             var args = new[] { _package.ExecutablePath, "--helper", pipeName,
                 _parent.DangerousGetHandle().ToInt64().ToString("X", CultureInfo.InvariantCulture),
                 Environment.ProcessId.ToString(CultureInfo.InvariantCulture), _case.ToString(),
-                _package.ExecutablePath };
+                _package.ExecutablePath, evidenceDirectory };
             var command = new StringBuilder(string.Join(' ', args.Select(ContainmentArguments.Quote)));
             var startup = new StartupInfoEx
             { Startup = new StartupInfo { Size = (uint)Marshal.SizeOf<StartupInfoEx>(), Flags = launch.Arguments.StartupFlags,
@@ -219,13 +228,22 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             var packet = HelperControlPacket.Decode(request);
             if (_accounting is not null && packet.Kind == HelperControlKind.Inspect)
                 await _accounting.CaptureAndCoverAsync("pre-inspect", linked.Token).ConfigureAwait(false);
+            long writeStarted = Stopwatch.GetTimestamp();
             await ControlFrame.WriteAsync(pipe, request, linked.Token).ConfigureAwait(false);
             Milestones |= packet.Kind == HelperControlKind.Hello ? HelperMilestone.HelloSent : HelperMilestone.InspectSent;
+            if (packet.Kind == HelperControlKind.Inspect) _stopState!.RecordInspectWrite(writeStarted, Stopwatch.GetTimestamp());
             if (packet.Kind == HelperControlKind.Inspect)
             {
                 Emit("inspection-request", DescribeJobChildren());
                 if (_case == ContainmentCase.Cancellation)
-                    _cancelInjection = new Timer(_ => _terminate.Set(), null, 500, Timeout.Infinite);
+                {
+                    _stopState!.ScheduleCancellation(Stopwatch.GetTimestamp());
+                    _cancelInjection = new Timer(_ =>
+                    {
+                        _stopState.RecordCancellationFire(Stopwatch.GetTimestamp());
+                        Stop(StopTrigger.CancellationInjection);
+                    }, null, TimeSpan.FromSeconds(Math.Max(0, (_stopState.CancellationDueAt - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency)), Timeout.InfiniteTimeSpan);
+                }
             }
             var response = await ControlFrame.ReadAsync(pipe, linked.Token).ConfigureAwait(false);
             HelperReplyValidator.Validate(packet, HelperControlPacket.Decode(response));
@@ -254,27 +272,36 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     private void Watch()
     {
         var remaining = TimeSpan.FromSeconds(20) - Stopwatch.GetElapsedTime(_armedAt);
-        int signalled = WaitHandle.WaitAny([_terminate.WaitHandle, _shutdown.WaitHandle], remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+        // Round upwards; the fixed original due tick is never advanced or reset.
+        int milliseconds = remaining > TimeSpan.Zero ? checked((int)Math.Ceiling(remaining.TotalMilliseconds)) : 0;
+        int signalled = WaitHandle.WaitAny([_terminate.WaitHandle, _shutdown.WaitHandle], milliseconds);
         if (signalled == 1) return;
-        DeadlineExpired = signalled == WaitHandle.WaitTimeout;
-        KillOwnedJob();
-        _ = _lifetime.CancelAsync();
-        try { _pipe?.Dispose(); } catch (IOException) { }
+        if (signalled == WaitHandle.WaitTimeout) Stop(StopTrigger.WorkDeadline);
     }
 
     private void KillOwnedJob()
     {
-        Interlocked.CompareExchange(ref _terminationAt, Stopwatch.GetTimestamp(), 0);
         _terminationLatch?.Mark(Interlocked.Read(ref _terminationAt)); // Publish BEFORE any termination call.
         if (_job is not null && !_job.IsInvalid && !_job.IsClosed)
             KillError = TerminateJobObject(_job, 0x504f33) ? 0 : Marshal.GetLastWin32Error();
     }
 
+    private void Stop(StopTrigger trigger)
+    {
+        // First trigger is immutable; duplicate/racing callbacks never reset the reap clock.
+        if (_stopState is null || !_stopState.TryStop(trigger, Stopwatch.GetTimestamp())) return;
+        Interlocked.Exchange(ref _terminationAt, _stopState.First!.Timestamp);
+        DeadlineExpired = trigger == StopTrigger.WorkDeadline;
+        _terminate.Set();
+        KillOwnedJob(); // No JSON, acknowledgement or worker dependency on this path.
+        _ = _lifetime.CancelAsync();
+        try { _pipe?.Dispose(); } catch (IOException) { }
+    }
+
     public void RequestTermination()
     {
         if (Volatile.Read(ref _released) != 0) return;
-        _terminate.Set(); KillOwnedJob(); _ = _lifetime.CancelAsync();
-        _pipe?.Dispose(); // Closing overlapped pipe aborts pending control reads.
+        Stop(StopTrigger.ExplicitStop);
     }
 
     public async Task WaitForTreeExitAsync(CancellationToken token)
@@ -287,10 +314,12 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             try { await _io.WaitAsync(token).ConfigureAwait(false); }
             catch (Exception) when (!token.IsCancellationRequested) { } // Expected pipe abort, not an undrained task.
         }
+        long ioDrainedAt = Stopwatch.GetTimestamp(), timerDrainedAt = 0;
         if (_cancelInjection is not null)
         {
             await _cancelInjection.DisposeAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
             _cancelInjection = null;
+            timerDrainedAt = Stopwatch.GetTimestamp();
         }
         if (KillError != 0) throw new InvalidDataException("Job termination could not be confirmed.");
         if (_process is not null)
@@ -299,6 +328,13 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             if (exit == 259) throw new InvalidDataException("Root exit was not established.");
             ActualExitCode = unchecked((int)exit);
             Milestones |= HelperMilestone.RootExited;
+        }
+        if (_accounting is not null && _case != ContainmentCase.Inspection)
+        {
+            BlockedHelperEntry? helper = null;
+            try { helper = AccountingFiles.Read<BlockedHelperEntry>(Path.Combine(_evidenceDirectory!, "helper-fault-entry.json")); }
+            catch (Exception) { } // Missing/partial/wrong evidence remains nonqualifying; cleanup continues.
+            _accounting.RecordBlockedControl(_stopState!.Trace(_accounting.Binding, helper, _terminationLatch!.Read(), ioDrainedAt, timerDrainedAt));
         }
         if (_accounting is not null)
             await _accounting.CompleteCleanupAsync(true, () =>

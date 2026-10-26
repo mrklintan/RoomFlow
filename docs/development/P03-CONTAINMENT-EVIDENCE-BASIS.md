@@ -1,5 +1,18 @@
 # P03 R05 evidence-basis submission — actual results still required
 
+## Current Cancellation/Deadline implementation candidate
+
+The later34bf ordinary Inspection was independently accepted at164756Z for its observed
+scope only; its original v4 package/evidence remain immutable. This revision is a new
+unexecuted manifestv5 candidate following the restricted171812Z plan review. See
+[the active blocked-control contract](P03-BLOCKED-CONTROL.md). Only Inspection, Cancellation
+and Deadline are admitted by the new compiled case policies; no new execution is authorized.
+Earlier candidate/pending descriptions below are historical context, not the current verdict.
+The full prerequisite retains22 candidate labels:20 non-death plus2 instrumented death.
+Without Descendant the count is19 non-death plus2=21; this is not an accepted MF waiver.
+Descendant and the historical two-child before-permit death evidence remain REQUIRED before MF.
+
+
 The earlier bounded engineering basis was accepted externally at6ce by actual independent
 104254Z review; that is not actual-result qualification. The single6ce Inspection was NOT
 ACCEPTED under actual110934Z review because of unexplained membership/incomplete observer

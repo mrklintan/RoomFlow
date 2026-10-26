@@ -6,7 +6,7 @@ namespace RoomFlow.AirPlay.Containment;
 
 public sealed record ContainmentFile(string Path, long Bytes, string Sha256);
 public sealed record ContainmentManifest(int Version, string SourceCommit, string WorkspaceRoot,
-    string Executable, ContainmentFile[] Files, string WindowsBuild, int AccountingSchema, string InspectionPolicy, string LaunchProfile, uint HelperCreationFlags, int HelperSubsystem);
+    string Executable, ContainmentFile[] Files, string WindowsBuild, int AccountingSchema, string InspectionPolicy, string LaunchProfile, uint HelperCreationFlags, int HelperSubsystem, string[]? CasePolicies = null);
 
 // Holds every reviewed payload open without write/delete sharing until owned cleanup.
 // This is file validation only; constructing it never starts an executable.
@@ -33,7 +33,7 @@ public sealed class PinnedContainmentPackage : IDisposable
             if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(json), Convert.FromHexString(expectedManifestHash))) throw Invalid();
             Manifest = JsonSerializer.Deserialize<ContainmentManifest>(json, new JsonSerializerOptions
             { MaxDepth = 8, PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw Invalid();
-            if (Manifest.Version != 4 || Manifest.AccountingSchema != ProcessAccountingContract.Schema ||
+            if (Manifest.Version != ContainmentCasePolicy.ManifestVersion || !ContainmentCasePolicy.ValidManifestPolicies(Manifest.CasePolicies) || Manifest.AccountingSchema != ProcessAccountingContract.Schema ||
                 Manifest.LaunchProfile != InertLaunchContract.Profile || Manifest.HelperCreationFlags != InertLaunchContract.CreationFlags ||
                 Manifest.HelperSubsystem != InertLaunchContract.Subsystem || Manifest.InspectionPolicy != ProcessAccountingContract.Policy || Manifest.SourceCommit != expectedSource || string.IsNullOrWhiteSpace(Manifest.WindowsBuild) ||
                 Manifest.Files is null || Manifest.Files.Length is < 1 or > 512 ||

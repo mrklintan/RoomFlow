@@ -25,17 +25,14 @@ public static class ContainmentCaseOracle
         bool initialization = r.Outcome == "InitializationRejected" && !created && No(r, Admission | HelperMilestone.HelloSent | HelperMilestone.InspectSent);
         return fault switch
         {
-            ContainmentCase.Inspection => complete && !r.DeadlineExpired && r.WorkMilliseconds is >= 0 and < 20000 &&
+            ContainmentCase.Inspection => complete && r.Accounting?.Binding.Request.Case == "Inspection" && !r.DeadlineExpired && r.WorkMilliseconds is >= 0 and < 20000 &&
                 r.ReapMilliseconds is >= 0 and <= 3000 && expectedImage is not null && expectedSha256 is not null &&
                 r.Accounting is { Status: AccountingStatus.Complete, Reason: AccountingReason.None } &&
                 ProcessAccountingOracle.Qualify(r.Accounting, new(r.HelperProcessId, r.HelperCreationTime), expectedImage, expectedSha256) == AccountingReason.None,
             ContainmentCase.NoParallel => complete && r.ParallelReservationRejected && completePeerCount == 1,
             ContainmentCase.Descendant => complete && completePeerCount == 2,
-            ContainmentCase.Deadline => created && r.DeadlineExpired && r.Stage == "Control" && Has(r, Inspect | HelperMilestone.RootExited) &&
-                r.Outcome is "Cancelled" or "DeadlineExceeded" && r.FailureReason == HelperRejectionReason.None && r.ActualHelperExitCode == 0x504f33 &&
-                r.WorkMilliseconds is >= 19500 and <= 20500 && r.ReapMilliseconds <= 3000,
-            ContainmentCase.Cancellation => created && !r.DeadlineExpired && r.Outcome == "Cancelled" && r.Stage == "Control" &&
-                Has(r, Inspect | HelperMilestone.RootExited) && r.FailureReason == HelperRejectionReason.None && r.ActualHelperExitCode == 0x504f33,
+            ContainmentCase.Deadline or ContainmentCase.Cancellation =>
+                BlockedControlOracle.Expected(fault, r, expectedImage, expectedSha256),
             ContainmentCase.CleanupTimeout => created && r.Outcome == "ExplicitReapRetry" && Has(r, Complete) &&
                 r.QuarantineObserved && r.ParallelReservationRejected,
             ContainmentCase.HashMismatch => r.Outcome == "PackageRejected" && r.FailureReason == HelperRejectionReason.ManifestPinMismatch &&

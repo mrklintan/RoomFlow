@@ -1,5 +1,18 @@
 # P03 R05 inert package — SOURCE/PACKAGE REVIEW CANDIDATE
 
+## Current Cancellation/Deadline implementation candidate
+
+The later34bf ordinary Inspection was independently accepted at164756Z for its observed
+scope only; its original v4 package/evidence remain immutable. This revision is a new
+unexecuted manifestv5 candidate following the restricted171812Z plan review. See
+[the active blocked-control contract](P03-BLOCKED-CONTROL.md). Only Inspection, Cancellation
+and Deadline are admitted by the new compiled case policies; no new execution is authorized.
+Earlier candidate/pending descriptions below are historical context, not the current verdict.
+The full prerequisite retains22 candidate labels:20 non-death plus2 instrumented death.
+Without Descendant the count is19 non-death plus2=21; this is not an accepted MF waiver.
+Descendant and the historical two-child before-permit death evidence remain REQUIRED before MF.
+
+
 Current assignment: primary detached-helper implementation following the accepted1349Z plan
 SHA256 `78946F4061B3AF09164348DC04BE208D17ACE39C4CF95923801A8DDC3676C369` and full independent
 140144Z plan review SHA256 `7822EEB8351FC133D12C8408302124556E036DFBEC729CE1362167C718D9A88A`.

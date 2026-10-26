@@ -12,7 +12,7 @@ public enum AccountingReason
     FinalJobNotProvenEmpty, CleanupNotConfirmed, WrongRun, MissingRecord, CapacityExceeded,
     QueryFailed, UnstableInventory, AcknowledgementMissing, ReferencesNotReleased
 }
-public sealed record AccountingRequest(Guid RunId, string Source, string ManifestSha256, string WindowsBuild, string Case);
+public sealed record AccountingRequest(Guid RunId, string Source, string ManifestSha256, string WindowsBuild, string Case, string CasePolicy = "Inspection.RootHelperOnly.v1");
 public sealed record AccountingBinding(int Schema, AccountingRequest Request, InertProcessIdentity Owner, Guid JobGeneration);
 public sealed record JobAccountingQuery(bool Succeeded, uint TotalProcesses, uint ActiveProcesses, uint LimitTerminated, int NativeError);
 public sealed record JobPidQuery(bool Succeeded, uint Assigned, uint Listed, uint Capacity, uint ReturnedBytes, int[] Pids, int NativeError);
@@ -41,7 +41,7 @@ public sealed record ResourceReleaseReceipt(AccountingBinding Binding, bool IpcD
     bool JobClosed, bool OtherResourcesClosed, long Timestamp);
 public sealed record ProcessAccountingResult(AccountingBinding Binding, JobSnapshot[] Snapshots, CoverageReceipt[] Coverage,
     OwnerExitReceipt? OwnerExits, ObserverTerminalReceipt? ObserverTerminal, FinalJobReceipt? FinalJob,
-    ResourceReleaseReceipt? Release, InertLaunchReceipt? Launch, AccountingStatus Status, AccountingReason Reason);
+    ResourceReleaseReceipt? Release, InertLaunchReceipt? Launch, AccountingStatus Status, AccountingReason Reason, BlockedControlTrace? BlockedControl = null);
 
 public static class ProcessAccountingContract
 {

@@ -15,6 +15,11 @@ public interface IContainedHelperLease
     void ReleaseHandles();
 }
 
+public interface IIndependentContainmentBudget
+{
+    TimeSpan RemainingReapBudget { get; }
+}
+
 public enum HelperPreflightOutcome { Inspected, Cancelled, DeadlineExceeded, ProtocolRejected, Failed, AccountingRejected }
 public sealed record HelperPreflightResult(HelperPreflightOutcome Outcome, bool Reaped,
     HelperRejectionReason Reason = HelperRejectionReason.None, int NativeError = 0, AccountingRejection? PrimaryAccountingRejection = null, AccountingRejection? SecondaryAccountingRejection = null);
@@ -63,6 +68,7 @@ public sealed class HelperPreflightSession
     {
         lock (_sync)
         {
+            if (_lease is IIndependentContainmentBudget) throw new InvalidOperationException("The case permits one first-termination reap budget only.");
             if (_run is null || !_run.IsCompleted) throw new InvalidOperationException("Wait for preflight to finish.");
             if (_reap is { IsCompleted: false }) return _reap;
             return _reap = ReapCoreAsync();
@@ -71,7 +77,7 @@ public sealed class HelperPreflightSession
 
     private async Task<HelperPreflightResult> RunCoreAsync(CancellationToken caller)
     {
-        using var deadline = new CancellationTokenSource(_deadline, _time);
+        using var deadline = new CancellationTokenSource(_lease is IIndependentContainmentBudget ? Timeout.InfiniteTimeSpan : _deadline, _time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(caller, _stop.Token, deadline.Token);
         await Task.Yield(); // Publish ownership before a synchronous fake/backend can complete.
         HelperPreflightOutcome outcome;
@@ -119,10 +125,16 @@ public sealed class HelperPreflightSession
     private async Task<bool> ReapCoreAsync()
     {
         if (Volatile.Read(ref _reaped) != 0) return true;
-        using var budget = new CancellationTokenSource(_reapDeadline, _time);
+        using var budget = new CancellationTokenSource(_lease is IIndependentContainmentBudget ? Timeout.InfiniteTimeSpan : _reapDeadline, _time);
         try
         {
             _lease.RequestTermination();
+            if (_lease is IIndependentContainmentBudget clock)
+            {
+                var remaining = clock.RemainingReapBudget;
+                if (remaining <= TimeSpan.Zero) return false;
+                budget.CancelAfter(remaining);
+            }
             // An explicit retry must not accumulate parallel waits if the backend
             // ignored cancellation during the previous reap budget.
             if (_treeExit is null || _treeExit.IsCompleted)
@@ -131,6 +143,8 @@ public sealed class HelperPreflightSession
             _ = ObserveAsync(pending);
             await pending.WaitAsync(budget.Token).ConfigureAwait(false);
             _lease.ReleaseHandles();
+            budget.Token.ThrowIfCancellationRequested();
+            if (_lease is IIndependentContainmentBudget elapsed && elapsed.RemainingReapBudget <= TimeSpan.Zero) return false;
             _reservation.ConfirmReaped();
             Volatile.Write(ref _reaped, 1);
             return true;
@@ -147,14 +161,22 @@ public sealed class HelperPreflightSession
             throw new ArgumentOutOfRangeException(nameof(reapDeadline));
         bool reaped = false;
         AccountingRejection? cleanup = null;
-        using var budget = new CancellationTokenSource(reapDeadline);
+        using var budget = new CancellationTokenSource(lease is IIndependentContainmentBudget ? Timeout.InfiniteTimeSpan : reapDeadline);
         try
         {
             lease.RequestTermination();
+            if (lease is IIndependentContainmentBudget clock)
+            {
+                var remaining = clock.RemainingReapBudget;
+                if (remaining <= TimeSpan.Zero) return AfterCleanup(primary, false, (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection);
+                budget.CancelAfter(remaining);
+            }
             var pending = lease.WaitForTreeExitAsync(budget.Token);
             _ = ObserveAsync(pending);
             await pending.WaitAsync(budget.Token).ConfigureAwait(false);
-            lease.ReleaseHandles(); reservation.ConfirmReaped(); reaped = true;
+            lease.ReleaseHandles(); budget.Token.ThrowIfCancellationRequested();
+            if (lease is IIndependentContainmentBudget elapsed && elapsed.RemainingReapBudget <= TimeSpan.Zero) return AfterCleanup(primary, false, (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection);
+            reservation.ConfirmReaped(); reaped = true;
         }
         catch (ProcessAccountingRejectedException error) { cleanup = error.Rejection; }
         catch (Exception) { } // Retain reservation/resources when physical cleanup is unconfirmed.

@@ -25,6 +25,7 @@ public sealed class WindowsContainmentOwner
     public async Task<ContainmentOwnerResult> RunAsync(PinnedContainmentPackage package, ContainmentCase fault,
         string evidenceDirectory, Action<ContainmentCheckpoint> phase, CancellationToken token)
     {
+        if (!ContainmentCasePolicy.Allowed(fault)) throw new ArgumentException("Case remains held.", nameof(fault));
         _reservation = _gate.Reserve();
         _lease = new WindowsContainedHelperLease(package, fault, phase)
         { ReapFaultEnabled = fault == ContainmentCase.CleanupTimeout };

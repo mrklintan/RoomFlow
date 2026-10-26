@@ -24,7 +24,7 @@ internal static class Program
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || IntPtr.Size != 8) return 2;
             if (args is ["--leaf"]) return 2; // v3 has no assigned leaf role.
-            if (args.Length == 6 && args[0] == "--helper") return await HelperAsync(args);
+            if (args.Length == 7 && args[0] == "--helper") return await HelperAsync(args);
             if (args.Length == 7 && args[6] == ExecutionFlag)
             {
                 if (args[0] == "--owner") return await OwnerAsync(args);
@@ -40,7 +40,7 @@ internal static class Program
         string pipeName = args[1];
         if (!pipeName.StartsWith("RoomFlow-P03-", StringComparison.Ordinal) || pipeName.Length != 45) return 2;
         var fault = ContainmentArguments.ParseCase(args[4]);
-        if (fault != ContainmentCase.Inspection) return 2;
+        if (!ContainmentCasePolicy.Allowed(fault)) return 2;
         using var parent = new SafeFileHandle(new nint(long.Parse(args[2], NumberStyles.HexNumber, CultureInfo.InvariantCulture)), true);
         uint parentPid = uint.Parse(args[3], CultureInfo.InvariantCulture);
         if (parent.IsInvalid || WindowsContainmentNative.GetProcessId(parent) != parentPid ||
@@ -73,6 +73,20 @@ internal static class Program
         if (fault == ContainmentCase.ChildCrash) return 17;
         if (fault is ContainmentCase.Deadline or ContainmentCase.Cancellation)
         {
+            long validated = Stopwatch.GetTimestamp();
+            var binding = AccountingFiles.Read<AccountingBinding>(Path.Combine(args[6], "accounting-start.json"));
+            InertProcessIdentity root;
+            using (var self = WindowsContainmentNative.OpenProcess(WindowsContainmentNative.QueryAndSynchronize, false, (uint)Environment.ProcessId))
+            {
+                if (self.IsInvalid) return 2;
+                root = new(Environment.ProcessId, WindowsContainmentNative.CreationTime(self));
+            }
+            // Compare retained parent facts and run/case policy; no nonce or raw handle is recorded.
+            if (binding.Owner.ProcessId != parentPid || binding.Owner.CreationTime != WindowsContainmentNative.CreationTime(parent) ||
+                binding.Schema != ProcessAccountingContract.Schema || !ContainmentCasePolicy.ValidRequest(binding.Request) ||
+                binding.Request.Case != fault.ToString() || binding.JobGeneration == Guid.Empty) return 2;
+            AccountingFiles.Write(args[6], "helper-fault-entry", new BlockedHelperEntry(binding, root,
+                validated, Stopwatch.GetTimestamp(), 30000));
             Thread.Sleep(30000); // Deliberately ignore pipe/cancellation; Job owner must terminate us.
             return 2;
         }
@@ -103,7 +117,7 @@ internal static class Program
             if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) throw new PlatformNotSupportedException("Windows build differs from the reviewed package.");
             string output = package.RequireEvidenceDirectory(args[5]);
             var fault = ContainmentArguments.ParseCase(args[4]);
-            if (fault != ContainmentCase.Inspection) { package.Dispose(); return 2; }
+            if (!ContainmentCasePolicy.Allowed(fault)) { package.Dispose(); return 2; }
             if (fault == ContainmentCase.HashMismatch)
             {
                 string wrong = (args[2][0] == '0' ? "1" : "0") + args[2][1..];
@@ -130,18 +144,19 @@ internal static class Program
 
     private static async Task<int> ObserveAsync(string[] args)
     {
-        if (ContainmentArguments.ParseCase(args[4]) != ContainmentCase.Inspection) return 2;
+        var fault = ContainmentArguments.ParseCase(args[4]);
+        if (!ContainmentCasePolicy.Allowed(fault)) return 2;
         using var package = new PinnedContainmentPackage(args[1], args[2], args[3]);
         if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) return 2;
         string output = package.RequireEvidenceDirectory(args[5]);
         using var executionLock = new FileStream(Path.Combine(package.Manifest.WorkspaceRoot, "artifacts", "containment-evidence", ".execution.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var request = new AccountingRequest(Guid.NewGuid(), args[3], args[2], Environment.OSVersion.VersionString, "Inspection");
+        var request = new AccountingRequest(Guid.NewGuid(), args[3], args[2], Environment.OSVersion.VersionString, fault.ToString(), ContainmentCasePolicy.For(fault));
         AccountingFiles.Write(output, "accounting-request", request);
         string ownerDirectory = Path.Combine(output, "owner");
         var start = new ProcessStartInfo(package.ExecutablePath)
         { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = package.DirectoryPath };
-        foreach (string value in new[] { "--owner", args[1], args[2], args[3], "Inspection", ownerDirectory, ExecutionFlag }) start.ArgumentList.Add(value);
+        foreach (string value in new[] { "--owner", args[1], args[2], args[3], fault.ToString(), ownerDirectory, ExecutionFlag }) start.ArgumentList.Add(value);
         start.Environment.Clear();
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         string tmp = Path.Combine(output, "observer-tmp"); Directory.CreateDirectory(tmp);
@@ -269,11 +284,29 @@ internal static class Program
         string launchPath = Path.Combine(ownerDirectory, "launch.json");
         if (result?.Accounting?.Launch is not null && File.Exists(launchPath))
             launchRecordMatches = AccountingFiles.Read<InertLaunchReceipt>(launchPath) == result.Accounting.Launch;
-        bool expected = launchRecordMatches && !failed && !forcedOwnerCleanup && result?.Accounting?.Binding == binding &&
-            result?.Accounting?.ObserverTerminal?.ReleasedAt == terminal?.ReleasedAt && ContainmentCaseOracle.Expected(ContainmentCase.Inspection,
+        bool faultRecordsMatch = fault == ContainmentCase.Inspection;
+        if (fault != ContainmentCase.Inspection && result?.Accounting?.BlockedControl is { } trace)
+        {
+            try
+            {
+                bool checkpointArmsMatch = true;
+                foreach (string phaseName in new[] { "creation-call-enter", "after-creation", "before-resume", "resumed", "inspection-request" })
+                {
+                    var checkpoint = AccountingFiles.Read<ContainmentCheckpoint>(Path.Combine(ownerDirectory, phaseName + ".json"));
+                    checkpointArmsMatch &= checkpoint.Owner == ownerIdentity && checkpoint.Phase == phaseName &&
+                        checkpoint.DeadlineArmedAt == trace.ArmedAt && checkpoint.FirstTerminationAt == 0 &&
+                        !checkpoint.TerminationRequested && !checkpoint.DeadlineExpired && checkpoint.Timestamp < trace.First!.Timestamp;
+                }
+                faultRecordsMatch = checkpointArmsMatch && AccountingFiles.Read<BlockedControlTrace>(Path.Combine(ownerDirectory, "termination-transition.json")) == trace &&
+                    AccountingFiles.Read<BlockedHelperEntry>(Path.Combine(ownerDirectory, "helper-fault-entry.json")) == trace.Helper;
+            }
+            catch (Exception) { faultRecordsMatch = false; }
+        }
+        bool expected = faultRecordsMatch && launchRecordMatches && !failed && !forcedOwnerCleanup && result?.Accounting?.Binding == binding &&
+            result?.Accounting?.ObserverTerminal?.ReleasedAt == terminal?.ReleasedAt && ContainmentCaseOracle.Expected(fault,
             result, exited, false, 0, false, package.ExecutablePath, expectedHash);
         string disposition = expected ? "PASS_OBSERVED_SCOPE_ONLY" : "FAIL_OR_INCOMPLETE_OBSERVATION";
-        Write(output, "observation", new { Case = "Inspection", Source = args[3], ManifestSha256 = args[2], Disposition = disposition,
+        Write(output, "observation", new { Case = fault.ToString(), Source = args[3], ManifestSha256 = args[2], Disposition = disposition,
             WindowsBuild = Environment.OSVersion.VersionString, Owner = ownerIdentity, Coverage = coverage, ObserverTerminal = terminal,
             RetainedProcessesExited = exited, ForcedOwnerCleanup = forcedOwnerCleanup, ObserverFailed = failed,
             JobHandleHeldByObserver = false, OwnerResult = result, Milliseconds = elapsed.ElapsedMilliseconds, NativeAudioQualified = false });

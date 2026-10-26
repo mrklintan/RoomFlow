@@ -61,14 +61,15 @@ public static class ProcessAccountingOracle
 
     public static AccountingReason Qualify(ProcessAccountingResult? result, InertProcessIdentity root, string image, string hash)
     {
-        if (result is null || result.Binding.Schema != ProcessAccountingContract.Schema || result.Binding.Request.Case != "Inspection" ||
+        if (result is null || result.Binding.Schema != ProcessAccountingContract.Schema || !ContainmentCasePolicy.ValidRequest(result.Binding.Request) ||
             result.Binding.Request.RunId == Guid.Empty || result.Binding.JobGeneration == Guid.Empty)
             return AccountingReason.MissingRecord;
+        if (result.Binding.Request.Case == "Inspection" && result.BlockedControl is not null) return AccountingReason.WrongRun;
         if (result.Snapshots.Length < 3 || !InertLaunchContract.Valid(result.Launch, result.Binding, root, image, hash, result.Snapshots[2].StartedAt))
             return AccountingReason.MissingRecord;
         if (result.Status != AccountingStatus.Complete || result.Reason != AccountingReason.None)
             return result.Reason == AccountingReason.None ? AccountingReason.InventoryIncomplete : result.Reason;
-        string[] phases = ["baseline", "after-creation", "before-resume", "pre-inspect", "post-inspect", "pre-stop"];
+        string[] phases = ContainmentCasePolicy.Phases(result.Binding.Request.Case);
         if (result.Snapshots.Length != phases.Length || result.Coverage.Length != phases.Length) return AccountingReason.MissingRecord;
         for (int index = 0; index < phases.Length; index++)
         {
@@ -92,7 +93,7 @@ public static class ProcessAccountingOracle
             !final.ObserverProcessReferencesReleased || !release.IpcDrained || !release.ProcessAndThreadReferencesReleased ||
             !release.JobClosed || !release.OtherResourcesClosed) return AccountingReason.ReferencesNotReleased;
         var empty = final.Snapshot;
-        if (empty.Binding != result.Binding || empty.Sequence != 6 || empty.Kind != InventoryKind.FinalEmptyJob ||
+        if (empty.Binding != result.Binding || empty.Sequence != phases.Length || empty.Kind != InventoryKind.FinalEmptyJob ||
             SnapshotFailure(empty) != AccountingReason.None || empty.Pids.Assigned != 0 || empty.Pids.Listed != 0 ||
             empty.Members.Length != 0 || empty.After.ActiveProcesses != 0 || empty.After.TotalProcesses != 1 || empty.Ledger.Length != 1 ||
             RoleFailure(empty.Ledger[0], root, result.Binding.Owner, image, hash) != AccountingReason.None ||
@@ -101,6 +102,8 @@ public static class ProcessAccountingOracle
             final.OwnerReferencesReleasedAt < owner.Timestamp || observer.ReleasedAt < owner.Timestamp ||
             final.ObserverReferencesReleasedAt != observer.ReleasedAt || empty.StartedAt < Math.Max(final.OwnerReferencesReleasedAt, observer.ReleasedAt) ||
             release.Timestamp < empty.EndedAt) return AccountingReason.FinalJobNotProvenEmpty;
+        if (result.Binding.Request.Case != "Inspection" && !BlockedControlOracle.Valid(result, root))
+            return AccountingReason.MissingRecord;
         return AccountingReason.None;
     }
 

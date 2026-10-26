@@ -44,6 +44,12 @@ public sealed class ProcessAccountingCollector
     private AccountingPhase _phase, _failurePhase;
     private int _failureNativeError;
     private InertLaunchReceipt? _launch;
+    private BlockedControlTrace? _blockedControl;
+    public void RecordBlockedControl(BlockedControlTrace trace)
+    {
+        _blockedControl = trace;
+        WriteFinal("termination-transition", trace);
+    }
     public AccountingRejection? FinalAccountingRejection { get; private set; }
     private long _ackTicks, _releasedAt;
     private OwnerExitReceipt? _exits;
@@ -61,7 +67,7 @@ public sealed class ProcessAccountingCollector
         try { request = AccountingFiles.Read<AccountingRequest>(Path.Combine(Path.GetDirectoryName(directory)!, "accounting-request.json")); }
         catch (Exception) { throw new ProcessAccountingRejectedException(new(AccountingReason.MissingRecord, AccountingStatus.Incomplete, AccountingPhase.Initialization)); }
         if (request.RunId == Guid.Empty || request.Source != package.Manifest.SourceCommit || request.ManifestSha256 != package.ManifestSha256 ||
-            request.WindowsBuild != Environment.OSVersion.VersionString || request.Case != "Inspection")
+            request.WindowsBuild != Environment.OSVersion.VersionString || !ContainmentCasePolicy.ValidRequest(request))
             throw new ProcessAccountingRejectedException(new(AccountingReason.WrongRun, AccountingStatus.Incomplete, AccountingPhase.Initialization));
         Binding = new(ProcessAccountingContract.Schema, request, owner, Guid.NewGuid());
         WriteWork("accounting-start", Binding, AccountingPhase.Initialization);
@@ -222,14 +228,14 @@ public sealed class ProcessAccountingCollector
         if (!WriteFinal("resource-release", _release, AccountingPhase.ResourceRelease)) _release = null;
         // Only the otherwise complete positive path receives a final qualification failure here.
         // A prior protocol/accounting stop is not relabelled merely for its intentionally short prefix.
-        if (_failure == AccountingReason.None && FinalAccountingRejection is null && _snapshots.Count == 6 && Root is not null)
+        if (_failure == AccountingReason.None && FinalAccountingRejection is null && _snapshots.Count == ContainmentCasePolicy.Phases(Binding.Request.Case).Length && Root is not null)
         {
             var reason = ProcessAccountingOracle.Qualify(RawResult(AccountingReason.None), Root, _package.ExecutablePath, RootFile().Sha256);
             if (reason != AccountingReason.None) FinalFail(reason);
         }
     }
     private ProcessAccountingResult RawResult(AccountingReason reason) => new(Binding, _snapshots.ToArray(), _coverage.ToArray(),
-        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason);
+        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason, _blockedControl);
     public ProcessAccountingResult Result()
     {
         var reason = _failure != AccountingReason.None ? _failure : FinalAccountingRejection?.Reason ?? AccountingReason.None;
@@ -275,20 +281,21 @@ public sealed class ProcessAccountingCollector
     private async Task<T> WaitAsync<T>(string name, CancellationToken token)
     {
         long start = Stopwatch.GetTimestamp();
+        double seconds = name == "observer-terminal" ? .5 : 1;
         try
         {
             string path = Path.Combine(_directory, name + ".json");
             while (!File.Exists(path))
             {
                 token.ThrowIfCancellationRequested();
-                if (Stopwatch.GetElapsedTime(start).TotalSeconds >= 1 ||
+                if (Stopwatch.GetElapsedTime(start).TotalSeconds >= seconds ||
                     (_ackTicks + Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency >= 2)
                     throw new TimeoutException("Accounting acknowledgement budget expired.");
                 await Task.Delay(2, token).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
             T value = AccountingFiles.Read<T>(path);
-            if (Stopwatch.GetElapsedTime(start).TotalSeconds > 1 ||
+            if (Stopwatch.GetElapsedTime(start).TotalSeconds > seconds ||
                 (_ackTicks + Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency > 2)
                 throw new TimeoutException("Accounting acknowledgement exceeded its budget.");
             return value;

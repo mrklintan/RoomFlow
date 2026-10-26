@@ -99,6 +99,9 @@ public sealed class ContainmentPackageTests
     [InlineData(4, 1, "Inspection.RootHelperOnly.v1")]
     [InlineData(4, 2, "Inspection.AllowAuxiliary.v1")]
     [InlineData(4, 2, "")]
+    [InlineData(4, 2, "Inspection.RootHelperOnly.v1")]
+    [InlineData(5, 1, "Inspection.RootHelperOnly.v1")]
+    [InlineData(5, 2, "Inspection.AllowAuxiliary.v1")]
     public void LegacyOrUnknownAccountingPolicyCannotBeActivated(int version, int schema, string policy)
     {
         using var fixture = new BundleFixture();
@@ -150,6 +153,23 @@ public sealed class ContainmentPackageTests
     public void NativeCommandArgumentsPreserveQuotesAndTrailingBackslashes(string input, string expected)
         => Assert.Equal(expected, ContainmentArguments.Quote(input));
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("extra")]
+    [InlineData("duplicate")]
+    [InlineData("reordered")]
+    public void VersionFiveRequiresExactCompiledCasePolicies(string change)
+    {
+        using var fixture = new BundleFixture(); var policies = fixture.Manifest.CasePolicies!;
+        fixture.ReplaceManifest(fixture.Manifest with { CasePolicies = change switch
+        {
+            "missing" => null,
+            "extra" => [.. policies, "Descendant.RootLeaf.v1"],
+            "duplicate" => [policies[0], policies[0], policies[2]],
+            _ => [policies[0], policies[2], policies[1]]
+        } });
+        Assert.Throws<InvalidDataException>(() => fixture.Open());
+    }
     private sealed class FragmentedMemory : MemoryStream
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
@@ -172,8 +192,9 @@ public sealed class ContainmentPackageTests
             foreach (string name in names) File.WriteAllText(Path.Combine(Bundle, name), "Synthetic file only. Never executed.");
             var files = names.Select(n => new ContainmentFile(n, new FileInfo(Path.Combine(Bundle, n)).Length,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Bundle, n)))))).ToArray();
-            Manifest = new(4, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 2, ProcessAccountingContract.Policy,
-                InertLaunchContract.Profile, InertLaunchContract.CreationFlags, InertLaunchContract.Subsystem); ReplaceManifest(Manifest);
+            Manifest = new(5, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 2, ProcessAccountingContract.Policy,
+                InertLaunchContract.Profile, InertLaunchContract.CreationFlags, InertLaunchContract.Subsystem,
+                [ContainmentCasePolicy.For(ContainmentCase.Inspection), ContainmentCasePolicy.For(ContainmentCase.Cancellation), ContainmentCasePolicy.For(ContainmentCase.Deadline)]); ReplaceManifest(Manifest);
         }
         public void ReplaceManifest(ContainmentManifest manifest)
         {
