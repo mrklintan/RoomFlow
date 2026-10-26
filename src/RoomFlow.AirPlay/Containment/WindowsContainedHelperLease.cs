@@ -1,0 +1,256 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.Principal;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+using RoomFlow.AirPlay.Helper;
+using static RoomFlow.AirPlay.Containment.WindowsContainmentNative;
+
+namespace RoomFlow.AirPlay.Containment;
+
+[SupportedOSPlatform("windows")]
+public sealed class WindowsContainedHelperLease : IContainedHelperLease
+{
+    private readonly PinnedContainmentPackage _package;
+    private readonly ContainmentCase _case;
+    private readonly Action<string, int[]> _phase;
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly ManualResetEventSlim _terminate = new(), _shutdown = new();
+    private SafeFileHandle? _job, _process, _thread, _parent;
+    private NamedPipeServerStream? _pipe;
+    private Thread? _watchdog;
+    private Timer? _cancelInjection;
+    private CancellationTokenRegistration _caller;
+    private Task? _io;
+    private int _busy, _released;
+    private bool _connected;
+    private bool _treeReaped;
+    private long _armedAt, _terminationAt, _reapedAt;
+    public int ProcessId { get; private set; }
+    public bool DeadlineExpired { get; private set; }
+    public int KillError { get; private set; }
+    public string Stage { get; private set; } = "JobSetup";
+    public bool ReapFaultEnabled { get; set; }
+    public CancellationToken Lifetime => _lifetime.Token;
+    public bool NoParallelRejected { get; internal set; }
+    public long WorkMilliseconds => _armedAt == 0 || _terminationAt == 0 ? 0 : (long)Stopwatch.GetElapsedTime(_armedAt, _terminationAt).TotalMilliseconds;
+    public long ReapMilliseconds => _terminationAt == 0 || _reapedAt == 0 ? 0 : (long)Stopwatch.GetElapsedTime(_terminationAt, _reapedAt).TotalMilliseconds;
+
+    // Allocation alone has no native side effect. Host reserves before Initialize.
+    public WindowsContainedHelperLease(PinnedContainmentPackage package, ContainmentCase fault,
+        Action<string, int[]> phase) { _package = package; _case = fault; _phase = phase; }
+
+    public void Initialize(string evidenceDirectory, CancellationToken caller)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || IntPtr.Size != 8)
+            throw new PlatformNotSupportedException("The containment package requires Windows 11 x64.");
+        _job = CreateJobObjectW(0, null); Valid(_job);
+        var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = JobFlags, ActiveProcesses = 2 }, JobMemory = 512u * 1024 * 1024 };
+        Check(SetInformationJobObject(_job, 9, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()));
+        _caller = caller.Register(() => _terminate.Set());
+        _armedAt = Stopwatch.GetTimestamp();
+        _watchdog = new Thread(Watch) { IsBackground = true, Name = "RoomFlow inert helper deadline" };
+        _watchdog.Start(); // Independent of pipe/native worker and armed BEFORE process creation.
+        string pipeName = "RoomFlow-P03-" + Guid.NewGuid().ToString("N");
+        Stage = "PipeAcl";
+        using var identity = WindowsIdentity.GetCurrent();
+        string sid = identity.User?.Value ?? throw new InvalidDataException("Missing current-user identity.");
+        if (_case == ContainmentCase.AclMismatch) sid = "S-1-5-18";
+        Check(ConvertStringSecurityDescriptorToSecurityDescriptorW($"D:P(A;;GA;;;{sid})", 1, out nint sd, out _));
+        try
+        {
+            var security = new SecurityAttributes { Length = (uint)Marshal.SizeOf<SecurityAttributes>(), Descriptor = sd, Inherit = false };
+            var pipeHandle = CreateNamedPipeW(@"\\.\pipe\" + pipeName, 3 | 0x40000000 | 0x00080000, 8, 1, 8192, 8192, 0, ref security);
+            try { Valid(pipeHandle); _pipe = new NamedPipeServerStream(PipeDirection.InOut, true, false, pipeHandle); }
+            catch { pipeHandle.Dispose(); throw; }
+        }
+        finally { LocalFree(sd); }
+        Stage = "Attributes";
+        _parent = OpenProcess(QueryAndSynchronize, true, (uint)Environment.ProcessId); Valid(_parent);
+        using var attributes = new CreationAttributes(_job, _parent, _case);
+        string tmp = Path.Combine(evidenceDirectory, "tmp"); Directory.CreateDirectory(tmp);
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string environment = string.Join('\0', new[] { "COMPlus_EnableDiagnostics=0", "DOTNET_EnableDiagnostics=0",
+            "DOTNET_CLI_TELEMETRY_OPTOUT=1", "SystemRoot=" + windows, "TEMP=" + tmp, "TMP=" + tmp, "windir=" + windows }) + "\0\0";
+        nint block = Marshal.StringToHGlobalUni(environment);
+        try
+        {
+            var args = new[] { _package.ExecutablePath, "--helper", pipeName,
+                _parent.DangerousGetHandle().ToInt64().ToString("X", CultureInfo.InvariantCulture),
+                Environment.ProcessId.ToString(CultureInfo.InvariantCulture), _case.ToString(),
+                _package.ExecutablePath };
+            var command = new StringBuilder(string.Join(' ', args.Select(ContainmentArguments.Quote)));
+            var startup = new StartupInfoEx
+            { Startup = new StartupInfo { Size = (uint)Marshal.SizeOf<StartupInfoEx>(), Flags = 1, ShowWindow = 0 }, Attributes = attributes.Pointer };
+            caller.ThrowIfCancellationRequested(); Lifetime.ThrowIfCancellationRequested();
+            _phase("creation-call-enter", []);
+            Stage = "CreateProcess";
+            string cwd = _case == ContainmentCase.CreateFailure ? Path.Combine(_package.DirectoryPath, "__must_not_exist__") : _package.DirectoryPath;
+            bool created = CreateProcessW(_package.ExecutablePath, command, 0, 0, true,
+                Suspended | ExtendedStartup | UnicodeEnvironment | NoWindow, block, cwd, ref startup, out var info);
+            Check(created); // No CreateProcess or create-then-assign fallback.
+            _process = new SafeFileHandle(info.Process, true); _thread = new SafeFileHandle(info.Thread, true);
+            ProcessId = checked((int)info.ProcessId);
+            Stage = "Containment";
+            _phase("after-creation", [ProcessId]);
+            PauseAt(ContainmentCase.ParentDeathAfterCreation);
+            Check(IsProcessInJob(_process, _job, out bool inside));
+            if (!inside || !string.Equals(ImagePath(_process), _package.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Created helper identity/containment mismatch.");
+            _phase("before-resume", [ProcessId]); PauseAt(ContainmentCase.ParentDeathBeforeResume);
+            Stage = "Resume";
+            caller.ThrowIfCancellationRequested(); Lifetime.ThrowIfCancellationRequested();
+            if (ResumeThread(_thread) == uint.MaxValue) Check(false);
+            _phase("resumed", [ProcessId]);
+        }
+        finally { Marshal.FreeHGlobal(block); GC.KeepAlive(_job); GC.KeepAlive(_parent); }
+    }
+
+    public Task<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, CancellationToken token)
+    {
+        if (Interlocked.Exchange(ref _busy, 1) != 0) throw new InvalidOperationException("Only one helper request may be outstanding.");
+        var task = ExchangeCoreAsync(request, token); _io = task; return task;
+    }
+
+    private async Task<ReadOnlyMemory<byte>> ExchangeCoreAsync(ReadOnlyMemory<byte> request, CancellationToken token)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, Lifetime);
+        try
+        {
+            var pipe = _pipe ?? throw new InvalidOperationException("No owned pipe.");
+            if (!_connected)
+            {
+                Stage = "PipePeer";
+                await pipe.WaitForConnectionAsync(linked.Token).ConfigureAwait(false);
+                Check(GetNamedPipeClientProcessId(pipe.SafePipeHandle, out uint pid));
+                uint expected = (uint)ProcessId + (_case == ContainmentCase.PeerPidMismatch ? 1u : 0u);
+                Check(ProcessIdToSessionId((uint)Environment.ProcessId, out uint ourSession));
+                Check(ProcessIdToSessionId(pid, out uint peerSession));
+                if (_case == ContainmentCase.PeerSessionMismatch) ourSession++;
+                if (pid != expected || peerSession != ourSession || _process is null || GetProcessId(_process) != pid || WaitForSingleObject(_process, 0) != 258)
+                    throw new InvalidDataException("The pipe peer is not the owned same-session helper.");
+                string? peerSid = null;
+                pipe.RunAsClient(() => { using var identity = WindowsIdentity.GetCurrent(true); peerSid = identity?.User?.Value; });
+                using var current = WindowsIdentity.GetCurrent();
+                if (peerSid != current.User?.Value) throw new InvalidDataException("The pipe peer identity is invalid.");
+                _connected = true;
+            }
+            Stage = "Control";
+            await ControlFrame.WriteAsync(pipe, request, linked.Token).ConfigureAwait(false);
+            if (HelperControlPacket.Decode(request).Kind == HelperControlKind.Inspect)
+            {
+                _phase("inspection-request", JobProcesses(_job!).Select(p => (int)p).ToArray());
+                if (_case == ContainmentCase.Cancellation)
+                    _cancelInjection = new Timer(_ => _terminate.Set(), null, 500, Timeout.Infinite);
+            }
+            var response = await ControlFrame.ReadAsync(pipe, linked.Token).ConfigureAwait(false);
+            if (HelperControlPacket.Decode(request).Kind == HelperControlKind.Inspect)
+            {
+                _phase("before-native-permit", JobProcesses(_job!).Select(p => (int)p).ToArray());
+                PauseAt(ContainmentCase.ParentDeathBeforeNativePermit); // No permit exists/sent.
+            }
+            return response;
+        }
+        finally { Volatile.Write(ref _busy, 0); }
+    }
+
+    private void PauseAt(ContainmentCase point)
+    {
+        if (_case == point) _lifetime.Token.WaitHandle.WaitOne(); // Parent watchdog is independent.
+        Lifetime.ThrowIfCancellationRequested();
+    }
+
+    private void Watch()
+    {
+        var remaining = TimeSpan.FromSeconds(20) - Stopwatch.GetElapsedTime(_armedAt);
+        int signalled = WaitHandle.WaitAny([_terminate.WaitHandle, _shutdown.WaitHandle], remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+        if (signalled == 1) return;
+        DeadlineExpired = signalled == WaitHandle.WaitTimeout;
+        KillOwnedJob();
+        _ = _lifetime.CancelAsync();
+        try { _pipe?.Dispose(); } catch (IOException) { }
+    }
+
+    private void KillOwnedJob()
+    {
+        Interlocked.CompareExchange(ref _terminationAt, Stopwatch.GetTimestamp(), 0);
+        if (_job is not null && !_job.IsInvalid && !_job.IsClosed)
+            KillError = TerminateJobObject(_job, 0x504f33) ? 0 : Marshal.GetLastWin32Error();
+    }
+
+    public void RequestTermination()
+    {
+        if (Volatile.Read(ref _released) != 0) return;
+        _terminate.Set(); KillOwnedJob(); _ = _lifetime.CancelAsync();
+        _pipe?.Dispose(); // Closing overlapped pipe aborts pending control reads.
+    }
+
+    public async Task WaitForTreeExitAsync(CancellationToken token)
+    {
+        if (ReapFaultEnabled) { await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(false); return; }
+        while ((_process is not null && WaitForSingleObject(_process, 0) != 0) || (_job is not null && !_job.IsInvalid && JobProcesses(_job).Length != 0))
+            await Task.Delay(20, token).ConfigureAwait(false);
+        if (_io is not null)
+        {
+            try { await _io.WaitAsync(token).ConfigureAwait(false); }
+            catch (Exception) when (!token.IsCancellationRequested) { } // Expected pipe abort, not an undrained task.
+        }
+        if (_cancelInjection is not null)
+        {
+            await _cancelInjection.DisposeAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
+            _cancelInjection = null;
+        }
+        if (KillError != 0) throw new InvalidDataException("Job termination could not be confirmed.");
+        _treeReaped = true;
+        _reapedAt = Stopwatch.GetTimestamp();
+    }
+
+    public void ReleaseHandles()
+    {
+        if (!_treeReaped) throw new InvalidOperationException("The owned tree has not been reaped.");
+        if (Interlocked.Exchange(ref _released, 1) != 0) return;
+        _shutdown.Set();
+        if (_watchdog is not null && !_watchdog.Join(1000)) { Volatile.Write(ref _released, 0); throw new IOException("The helper watchdog did not exit."); }
+        _caller.Dispose(); _cancelInjection?.Dispose(); _pipe?.Dispose(); _thread?.Dispose(); _process?.Dispose(); _parent?.Dispose(); _job?.Dispose();
+        _shutdown.Dispose(); _terminate.Dispose(); _lifetime.Dispose();
+        _package.Dispose();
+    }
+
+    private sealed class CreationAttributes : IDisposable
+    {
+        public nint Pointer { get; private set; }
+        private nint _jobs, _handles; private bool _initialized;
+        public CreationAttributes(SafeFileHandle job, SafeFileHandle parent, ContainmentCase fault)
+        {
+            try
+            {
+                Check(GetHandleInformation(job, out uint jobFlags));
+                Check(GetHandleInformation(parent, out uint parentFlags));
+                if ((jobFlags & 1) != 0 || (parentFlags & 1) == 0) throw new InvalidDataException("Invalid creation handle inheritance.");
+                nuint size = 0; InitializeProcThreadAttributeList(0, 2, 0, ref size);
+                if (size == 0 || size > 65536) throw new InvalidDataException("Invalid creation attribute capacity.");
+                Pointer = Marshal.AllocHGlobal((int)size);
+                Check(InitializeProcThreadAttributeList(Pointer, 2, 0, ref size)); _initialized = true;
+                _jobs = Marshal.AllocHGlobal(IntPtr.Size); _handles = Marshal.AllocHGlobal(IntPtr.Size);
+                nint jobValue = fault == ContainmentCase.ContainmentFailure ? 1 : job.DangerousGetHandle();
+                Marshal.WriteIntPtr(_jobs, jobValue);
+                Marshal.WriteIntPtr(_handles, fault == ContainmentCase.InheritanceFailure ? 0 : parent.DangerousGetHandle());
+                if (Marshal.ReadIntPtr(_handles) != parent.DangerousGetHandle()) throw new InvalidDataException("The inherited handle list is not the admitted list.");
+                nuint attribute = fault == ContainmentCase.AttributeFailure ? unchecked((nuint)0x7fffffff) : JobList;
+                Check(UpdateProcThreadAttribute(Pointer, 0, attribute, _jobs, (nuint)IntPtr.Size, 0, 0));
+                Check(UpdateProcThreadAttribute(Pointer, 0, HandleList, _handles, (nuint)IntPtr.Size, 0, 0));
+            }
+            catch { Dispose(); throw; }
+        }
+        public void Dispose()
+        {
+            if (_initialized) { DeleteProcThreadAttributeList(Pointer); _initialized = false; }
+            if (Pointer != 0) { Marshal.FreeHGlobal(Pointer); Pointer = 0; }
+            if (_jobs != 0) { Marshal.FreeHGlobal(_jobs); _jobs = 0; }
+            if (_handles != 0) { Marshal.FreeHGlobal(_handles); _handles = 0; }
+        }
+    }
+}

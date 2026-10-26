@@ -2,7 +2,8 @@ namespace RoomFlow.AirPlay.Helper;
 
 // Future OS implementation must own the process AND containing Job, and all methods
 // must return promptly without blocking on native initialization or pipe I/O.
-// Tests supply in-memory leases only; no production implementation is included.
+// Managed tests supply memory leases. The separate inert containment package implements
+// the Windows lease; the app does not instantiate it, and OS qualification is still required.
 public interface IContainedHelperLease
 {
     int ProcessId { get; }

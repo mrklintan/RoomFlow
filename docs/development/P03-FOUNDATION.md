@@ -5,15 +5,19 @@ Stage entry: conductor handoff `P03-20261026T0730-conductor-stage-entry.md`.
 Status: local implementation/design for independent review, not working HomePod audio.
 
 [ADR0010](../decisions/0010-owned-helper-preuse-design.md) proposes the owned native-helper,
-parent-enforced deadline and specific qualification sequence. It is not independently accepted
-yet. No helper/native/COM/MF/device/capture/audio execution is included in this first assignment.
+parent-enforced deadline and specific qualification sequence. The external canonical report
+`P03-20261026T083123Z-4df0450-R01-re-review.md` accepts that scoped design at 4df0450;
+it authorizes no execution. The subsequent inert package candidate needs its own pre-use review.
+No helper/native/COM/MF/device/capture/audio execution is performed by this delivery.
 
 `RoomFlow.AirPlay.Helper` contains a strict bounded pre-native inspection packet codec, shared
-ownership reservation and single-use parent-side preflight seam. `IContainedHelperLease` has
-only in-memory implementations in tests. Inspection has no native permit or audio opcode;
+ownership reservation and single-use parent-side preflight seam. The initial submission used only
+in-memory `IContainedHelperLease` implementations in tests. Inspection has no native permit or audio opcode;
 it always terminates/reaps its lease. Timeout/cancel does not wait forever for an exchange
 ignoring cancellation. Failed cleanup keeps ownership blocked until explicit reap succeeds.
-There is no real launcher, pipe stream framing, OS Job implementation or actual kill proof.
+The initial submission contained no real launcher, pipe stream framing or OS Job implementation.
+The subsequent [inert containment candidate](P03-CONTAINMENT-PACKAGE.md) now supplies those
+components for independent pre-use package review; actual OS kill/containment remains unproved.
 
 `StereoPreparationBarrier` admits a complete current-generation pair only after both member
 acknowledgements match authentication/encryption, full peer map, exact common 44.1k stereo AAC
@@ -22,7 +26,8 @@ stale callbacks cannot satisfy or poison another generation. These are policy ch
 synthetic facts, not evidence of actual authentication, clocks, format support or L/R sound.
 
 Existing app composition/unavailable engine and all runtime capability flags are unchanged.
-No production path creates a helper or uses these seams. No dependency/lock/native patch change.
+The app does not create a helper or use these seams. The new inert console package only adds
+project-reference lock entries; existing dependency locks/native patches remain unchanged.
 Tests are marked/structured as synthetic checks and must not satisfy hardware acceptance.
 
 Validation: locked restore, Release solution build/tests and nonactivating self-contained
