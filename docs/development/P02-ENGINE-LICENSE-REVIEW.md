@@ -1,10 +1,27 @@
 # P02 — bounded engine dependency and license review
 
-Date: 2026-10-25. Source evidence and unresolved incorporation/distribution questions only.
-LIC-01 remains **BLOCKED**. No production engine is selected or incorporated. No candidate program
-has been executed. This document is not legal clearance or hardware acceptance.
+Current disposition, 2026-10-26: [ADR 0008](../decisions/0008-private-openair-mf-engine.md)
+records the actual conditional OpenAir/MF decision and LIC-01 incorporation/use analysis for
+the user alone, personal/private use. It requires new exact-source review and final stage
+assessment; no general legal clearance or runtime/hardware acceptance is claimed. Earlier
+unresolved external-distribution analysis below remains historical reference, not a requirement
+to buy rights, contact third parties or choose a public/root license for today's scope.
 
-## Exact input and lock audit
+GPL-3.0-only source/modification terms and notices remain. No FDK-positive control or OS encoder
+DLL is selected for packaging; no engine has been integrated/run. If another recipient is later
+intended, reassess actual GPL/combined/helper/source, native/runtime and material OS/patent duties
+before delivery. Possible MIT for own code (QuickPlay as the user's reference) does not make
+OpenAir/GPL code or a covered combined delivery MIT. No root license is changed.
+
+Accepted artifact-specific .NET10.0.13 evidence: core-runtime nupkg SHA256
+`C66885D464697BE75676B4D1FBCA38B8806F3AF01D65D27205B3F06ADD094444` and desktop-runtime
+`AF044758D6BC23ECA96B60C9CE13B38F211C3E736EEF9458DE3CADBBD3E20FF2` carry MIT metadata/license
+text; core third-party notices are present. This qualifies the generic Windows product-license
+page, not every future apphost/native package. Preserve accompanying terms; no signature or
+final shipped-file audit is claimed. Exact review IDs/hashes and private-use disposition are
+in ADR0008; no fee/contact/professional-opinion requirement is established by those reviews.
+
+## Historical exact-input and lock audit
 
 [Bootstrap run 40226348957](https://github.com/mrklintan/RoomFlow/actions/runs/40226348957) built
 pinned sources on RoomFlow `ff52899f4a796b734d9e5d60f6fe2e4f538eaf1d`. The original
@@ -137,22 +154,27 @@ The separately assigned [MF-C01 compile-only backend](../../tools/engine-evaluat
 retains real buffered/fanout source with an exclusive MF encoder and the original FDK256-kbit
 control, using documented MF160-kbit format and already locked windows0.54.0. Its new derived
 research lock adds one workspace edge, no registry versions. Source and binding receipts are
-prepared; actual compilation/activation/framing/priming remain PENDING/NOT_RUN. No OS DLL is
-redistributed. Native activation needs a separately accepted parent-hard-deadline helper contract.
+prepared. Actual MF/AAC/ALAC compilation is now independently accepted for RoomFlow
+1da9ccd09acc9eb1eded2b7350b85f4c74097669 in run40243688946 (metadata/build0/0 each, unchanged
+derived lock; MF buffered/MF enabled, no FDK in examined active graph/tree/build inventory).
+Activation/framing/priming remain NOT_RUN. No OS DLL is redistributed. Native activation needs
+a separately accepted owned-helper/parent-hard-deadline design and explicit assignment.
 All five conditions of the accepted bounded proposal are mapped in the experiment README.
 
-## Remaining acceptance gates
+## Current acceptance and later gates
 
-P02 motor acceptance remains open: acceptable incorporation/distribution plan, chosen stereo
-transport and fresh local identity evidence require explicit independent assessment. A documented
-blocker is not a final P02 APPROVED verdict. The Windows committed-lock compilation result is
-evidence only for the evaluated pin/configuration.
+The actual scoped motor/adapter/LIC-01 decision is ADR0008, for independent review of this
+new source revision. Earlier planning blockers are not runtime prerequisites invented for P02:
+the accepted stereo contract closes B-STEREO for planning only; delay planning is sufficient;
+the minimum adapter contract is accepted; codec activation is not automatically required in P02.
+No old source approval or prior CI approves the new documentation head. Final P02 still needs
+its independent gate decision and ordinary conductor publication/current-CI/merge sequence.
 
-Before P03 incorporation or hardware activity: resolve the license/codec route, approve adapter
-scope (DPAPI credentials, bounded owned helper/PCM, no reconnect), establish actual group/L/R
-transport and obtain explicit readiness for pairing/listening. Real L/R, ten-minute Windows
-system-audio playback and repeated cleanup remain P03 hardware gates. Continuous 0–1000–0 ms
-delay, shared timing, multiroom and routing recovery retain their later stage gates. No native
-candidate execution, pairing, audible signal, capture or routing change occurred in this revision.
-Latest stop decision: finish independently final-approved,merged P02, then pause BEFORE P03.
-No automatic resume on2026-10-26; await explicit readiness/resume. See [ADR 0007](../decisions/0007-pause-before-p03.md).
+Before relying on MF at runtime, separately accept the native-helper/deadline design and the
+specific pre-use qualification assignment. Actual framing/priming/channels/backpressure/cleanup
+are unproved. P03 retains fresh appropriate local targets, encrypted/DPAPI system-audio L/R,
+ten-minute playback and repeated cleanup, after new explicit readiness. Routing, multiroom,
+continuous 0–1000–0ms delay and final package acceptance remain in their assigned stages.
+After final-approved merged P02, PAUSE BEFORE P03 under
+[ADR 0007](../decisions/0007-pause-before-p03.md). Private use/MIT preference/date change is not
+permission to activate, scan, pair, capture or play audio.

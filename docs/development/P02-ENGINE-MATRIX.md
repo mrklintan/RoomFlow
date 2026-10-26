@@ -1,6 +1,11 @@
 # P02 – motorjämförelse vid låsta källversioner
 
-Uppdaterad 2026-10-25. Ingen motor är vald. Se ADR 0003 för beslut och återstående gater.
+Historical comparison: 2026-10-25 pinned candidates. Current private-use conditional choice
+is OpenAir/MF under [ADR 0008](../decisions/0008-private-openair-mf-engine.md), dated2026-10-26
+and pending review of that decision revision. Its actual MF compile evidence and accepted
+planning conditions supersede older open-choice/build-pending statements below. No candidate
+is thereby proven as a working runtime satisfying all requirements; original pin comparisons
+remain historical evidence.
 
 ## Resultat
 

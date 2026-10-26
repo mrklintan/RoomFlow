@@ -15,6 +15,14 @@ P03. No automatic restart on 2026-10-26; await explicit user readiness/resume. N
 hardware tests tonight. This supersedes the older pause-after-P03 boundary; all gates remain.
 See [ADR 0007](decisions/0007-pause-before-p03.md).
 
+Scope revision 1.6, 2026-10-26: current recipients are the user alone for personal/private
+use. Possible future MIT for own code is a preference, not a current license, public-release
+or sharing decision. Third-party terms remain. [ADR 0008](decisions/0008-private-openair-mf-engine.md)
+records the conditional private OpenAir/MF route and scoped LIC-01 disposition for new
+independent review. Reassess actual rights/package obligations before any delivery to others;
+do not silently waive them or impose hypothetical external-release gates now. This scope
+answer does not authorize playback or resume P03; the existing pause boundary remains.
+
 ## 1. Produkt och mål
 
 RoomFlow ska låta användaren skicka allt vanligt uppspelningsljud från Windows 11 x64 till en eller flera AirPlay 2-mottagare på lokalt nätverk. Användaren väljer mottagare med kryssrutor och reglerar volym individuellt och gemensamt. Befintliga HomePod-stereopar ska behålla sin vänster/högerfunktion. Under aktiv överföring ska laptopens egna högtalare vara tysta.

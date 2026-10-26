@@ -40,6 +40,17 @@ P02/LIC-01 acceptance is unchanged. See [ADR 0007](../decisions/0007-pause-befor
 - Bedöm även per-mottagare extra delay LIVE inklusive minskning utan sessionomstart. Startargument för statisk offset räcker inte; dokumentera nödvändigt adapter-/motorarbete och möjliga övergångsbegränsningar.
 - Kodmässig upptäckt kan levereras om lokalt nätverk inte är tillgängligt, men LAN-/stereodelen förblir explicit öppen och kan inte ge påstående om verifierat stöd. P03 kan inte passera utan riktiga mål-ID:n.
 
+Current P02 decision, 2026-10-26: [ADR 0008](../decisions/0008-private-openair-mf-engine.md)
+selects the pinned OpenAir/MF route conditionally for the user's personal/private scope,
+pending exact-source review. All five accepted direct-pair conditions accompany the choice.
+LIC-01 is explicitly assessed for this audience; external delivery is neither approved nor
+a hypothetical prerequisite now. Future own-code MIT is only a preference. Discovery/H01
+limits remain; advertised grouping is not tested stereo. B-DELAY planning is sufficient,
+B-ADAPTER's minimum contract accepted, and B-CODEC activation is not an automatic P02
+prerequisite. Implementation/runtime qualification stays separately assigned. This decision
+revision still needs new independent review, subsequent same-SHA coder handoff, conductor
+publication/current CI and final P02 assessment before merge. It starts no P03 work.
+
 ## P03 – verkligt ljud till HomePod-stereoparet
 
 - Leverans: parning, krypterad kontroll/ljudsession, WASAPI-systemljud, tidsstämplar, återutsändning/keepalive enligt motor och avbrytbar stoppkedja. Nycklar DPAPI.

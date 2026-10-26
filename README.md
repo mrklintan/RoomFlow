@@ -34,9 +34,13 @@ sequence again. All user questions go through the conductor. See
 
 ## License and protocol
 
-RoomFlow's own code is not currently licensed for external distribution. Third-party incorporation
-requires a documented license/compatibility decision. OpenAir compiled in the first Windows research
-run; its committed-lock rerun, license/native-codec questions and hardware support remain open. See
-the [engine matrix](docs/development/P02-ENGINE-MATRIX.md). No production engine is selected.
+Current scope is the user's personal/private use only. [ADR 0008](docs/decisions/0008-private-openair-mf-engine.md)
+records the conditional pinned OpenAir/MF engine/adapter choice for independent review; it is not
+an integrated/working sender, hardware stereo proof or final P02 approval. Actual MF-C01 Windows
+compilation is accepted on the earlier exact evidence head; current-head review/CI remain required.
+RoomFlow's own code is not currently licensed for external distribution. Possible future MIT for
+own code is only a user preference; GPL parts retain their terms and do not become MIT. Reassess
+the actual combined/helper/package rights before anyone else receives it; no root license or
+external/public delivery is selected now. See the [historical engine matrix](docs/development/P02-ENGINE-MATRIX.md).
 The app is not Apple-certified. AirPlay is an Apple trademark. Public release requires a separate
 decision and all final gates.

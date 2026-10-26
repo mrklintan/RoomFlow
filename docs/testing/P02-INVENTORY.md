@@ -35,5 +35,21 @@ ingen tidigare sannolik serienummerbeteckning används som modell eller publicer
 H01 är delvis belagt: annonser, deduplicering och gemensam grupp observerade. Användarens fysiska
 bekräftelse av mål, övriga tre mottagare, verkligt bortfallsprov och firmwareinventering är öppna.
 P03/STEREO-01, P05/MULTI-02 och P05D/DELAY-02/03 är helt oprövade. Det finns ingen godkänd motor
-och inget hörbart stödbevis; se ADR 0003. P03 ska läsa en färsk lokal inventering, inte kopiera alias
-från denna rapport till anslutningskod.
+och inget hörbart stödbevis från dessa observationer. P03 ska läsa en färsk lokal inventering,
+inte kopiera alias från denna rapport till anslutningskod.
+
+## Current decision/source binding — 2026-10-26
+
+The observations above remain historical and H01 remains partial. No new scan, firmware,
+physical target, L/R or current endpoint confirmation is claimed. This documentation-only
+revision inherits discovery code/tests unchanged from reviewed source
+1da9ccd09acc9eb1eded2b7350b85f4c74097669; its new full SHA and file receipts are recorded in
+the coder work note for exact-source review. See [discovery lifecycle](../development/P02-DISCOVERY.md).
+
+[ADR 0008](../decisions/0008-private-openair-mf-engine.md) records the conditional OpenAir/MF
+choice for personal/private use and the accepted two-member direct-pair transport contract.
+Planning acceptance does not change StereoConfirmed=false or prove physical roles. Preserve
+full member/group evidence and conflicts locally, never names/order/aliases as role or identity.
+All five pair conditions apply; fresh appropriate local targets and actual L/R/system-audio/
+cleanup acceptance remain P03 after explicit readiness. Private use/MIT preference is not
+readiness; after final-approved merged P02 pause BEFORE P03.

@@ -1,6 +1,9 @@
 # ADR 0003 – verklig upptäckt och öppen motorgate
 
-Datum: 2026-10-25. Status: föreslaget P02-beslut för oberoende granskning. Ingen produktionsmotor vald.
+Date: 2026-10-25; scoped motor disposition superseded on 2026-10-26 by
+[ADR 0008](0008-private-openair-mf-engine.md), pending review of that decision revision.
+Discovery decisions remain binding. The motor investigation/earlier open-gate text
+below is historical source evidence, not today's private-use selection or a runtime claim.
 
 RoomFlow implementerar DNS-SD/mDNS direkt i den egna .NET-adaptern. Detta tillför inga NuGet- eller
 native beroenden. UDP 5353 används enbart för frågor och svar på lokala multicastgrupper; inga RTSP-,

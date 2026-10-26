@@ -4,6 +4,15 @@ Language decision, 2026-10-25: the user requires English for all product UI, sta
 
 Alla krav är beslutade för v1 om inget annat anges. Implementerat, automatiskt verifierat och verifierat med riktig utrustning är skilda statusar. Täckningen rapporteras per etapp; kommande krav behöver inte vara uppfyllda för P01, men får inte beskrivas som färdiga.
 
+Current delivery scope, direct user decision 2026-10-26: personal/private use by the user
+alone. LIC-01's P02 motor-choice assessment is scoped explicitly in
+[ADR 0008](../decisions/0008-private-openair-mf-engine.md), retaining pins/notices and the
+private incorporation/use analysis. No rights to deliver a combined package to others are
+claimed verified; reassess before any future outside recipient or license change. P08's
+actual package audit remains. Possible future MIT for own code does not relicense GPL parts
+or the whole combined delivery. This clarifies scope, not an unrecorded LIC-01 waiver,
+runtime/hardware pass or readiness for playback.
+
 | ID | Bindande krav | Primär verifiering | Gate |
 |---|---|---|---|
 | PLAT-01 | Windows 11 x64; app i C# och .NET 10; native motor tillåten | Projektfiler, build, runtimeprov | P01/P08 |
