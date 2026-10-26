@@ -235,6 +235,27 @@ public sealed partial class ProcessAccountingRegressionTests
             true, false, 1, false, Image, Hash));
     }
 
+    [Theory]
+    [InlineData("prior-lifetime")]
+    [InlineData("successful-query-error")]
+    [InlineData("successful-coverage-error")]
+    [InlineData("final-reason")]
+    public void ContradictorySuccessFieldsOrNonemptyBaselineNeverQualifyBlockedCase(string change)
+    {
+        var a = Blocked(); var baseline = a.Snapshots[0];
+        a = change switch
+        {
+            "prior-lifetime" => a with { Snapshots = [baseline with { Ledger = [RootRow()],
+                Before = baseline.Before with { TotalProcesses = 1 }, After = baseline.After with { TotalProcesses = 1 } }, .. a.Snapshots.Skip(1)],
+                Coverage = [a.Coverage[0] with { Retained = [Root] }, .. a.Coverage.Skip(1)] },
+            "successful-query-error" => a with { Snapshots = [baseline with { Before = baseline.Before with { NativeError = 5 } }, .. a.Snapshots.Skip(1)] },
+            "successful-coverage-error" => a with { Coverage = [a.Coverage[0], a.Coverage[1] with
+                { Rows = [a.Coverage[1].Rows[0] with { NativeError = 5 }] }, .. a.Coverage.Skip(2)] },
+            _ => a with { FinalJob = a.FinalJob! with { Reason = AccountingReason.QueryFailed } }
+        };
+        Assert.NotEqual(AccountingReason.None, Qualify(a));
+    }
+
     [Fact]
     public void ActualSimultaneousStopRaceHasExactlyOneImmutableWinner()
     {

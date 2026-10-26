@@ -40,6 +40,12 @@ public static class BlockedControlOracle
     {
         var t = result.BlockedControl;
         if (result.Snapshots.Length != 4 || result.Coverage.Length != 4 || result.FinalJob is null) return false;
+        if (result.Snapshots[0].Ledger.Length != 0 || result.Snapshots[0].After.TotalProcesses != 0 ||
+            result.FinalJob.Reason != AccountingReason.None ||
+            result.Snapshots.Append(result.FinalJob.Snapshot).Any(s => s.Before.NativeError != 0 ||
+                s.Pids.NativeError != 0 || s.After.NativeError != 0 ||
+                s.Members.Concat(s.Ledger).Any(row => row.NativeError != 0)) ||
+            result.Coverage.Any(c => c.Rows.Any(row => row.NativeError != 0))) return false;
         if (t is null || t.First is not { } stop || t.Helper is not { } helper ||
             !ContainmentCasePolicy.ValidRequest(result.Binding.Request) || result.Binding.Request.Case == "Inspection" ||
             t.Binding != result.Binding || helper.Binding != result.Binding || helper.Root != root ||
