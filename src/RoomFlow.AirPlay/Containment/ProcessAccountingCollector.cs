@@ -74,29 +74,24 @@ public sealed class ProcessAccountingCollector
             throw new ProcessAccountingRejectedException(new(AccountingReason.CapacityExceeded, AccountingStatus.Incomplete, _phase));
         var snapshot = Capture(phase, _snapshots.Count, InventoryKind.CompleteJobSnapshot);
         _snapshots.Add(snapshot);
+        var failure = ProcessAccountingClassification.Snapshot(snapshot, _phase);
+        if (failure is not null) Fail(failure);
         WriteWork($"snapshot-{snapshot.Sequence:D2}", snapshot, _phase);
+        CoverageReceipt? coverage = null;
         try
         {
-            var coverage = await WaitAsync<CoverageReceipt>($"coverage-{snapshot.Sequence:D2}", token).ConfigureAwait(false);
+            coverage = await WaitAsync<CoverageReceipt>($"coverage-{snapshot.Sequence:D2}", token).ConfigureAwait(false);
             _coverage.Add(coverage);
-            var reason = ProcessAccountingOracle.CoverageFailure(snapshot, coverage);
-            if (reason != AccountingReason.None) Fail(reason);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception) { Fail(AccountingReason.AcknowledgementMissing); }
-        var failure = ProcessAccountingOracle.SnapshotFailure(snapshot);
-        if (failure != AccountingReason.None) Fail(failure, snapshot.Before.NativeError != 0 ? snapshot.Before.NativeError :
-            snapshot.Pids.NativeError != 0 ? snapshot.Pids.NativeError : snapshot.After.NativeError != 0 ? snapshot.After.NativeError :
-            snapshot.Members.Select(row => row.NativeError).FirstOrDefault(code => code != 0));
-        foreach (var member in snapshot.Ledger)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            if (Root is null) { Fail(AccountingReason.UnexpectedMember); break; }
-            failure = ProcessAccountingOracle.RoleFailure(member, Root, Binding.Owner, _package.ExecutablePath, RootFile().Sha256);
-            if (failure != AccountingReason.None) Fail(failure, snapshot.Before.NativeError != 0 ? snapshot.Before.NativeError :
-            snapshot.Pids.NativeError != 0 ? snapshot.Pids.NativeError : snapshot.After.NativeError != 0 ? snapshot.After.NativeError :
-            snapshot.Members.Select(row => row.NativeError).FirstOrDefault(code => code != 0));
+            if (_failure == AccountingReason.None) throw;
+            // A raw owner failure already observed before cancellation remains the primary cause.
         }
-        if (_failure != AccountingReason.None) throw new ProcessAccountingRejectedException(new(_failure, Status(_failure), _failurePhase, _failureNativeError));
+        catch (Exception) { } // Missing/unreadable acknowledgement is classified below, after owner facts.
+        failure = ProcessAccountingClassification.Work(snapshot, coverage, Root, _package.ExecutablePath, RootFile().Sha256, _phase);
+        if (failure is not null) Fail(failure);
+        if (_failure != AccountingReason.None) throw Rejection();
     }
 
     public void RecordLaunch(InertLaunchReceipt receipt)
@@ -166,8 +161,7 @@ public sealed class ProcessAccountingCollector
         var after = QueryAccounting(_job);
         var snapshot = new JobSnapshot(Binding, sequence, phase, kind, started, Stopwatch.GetTimestamp(), Stopwatch.Frequency,
             before, pids, after, members.ToArray(), _ledger.ToArray(), AccountingStatus.Complete, AccountingReason.None);
-        var reason = ProcessAccountingOracle.SnapshotFailure(snapshot);
-        return reason == AccountingReason.None ? snapshot : snapshot with { Status = AccountingStatus.Incomplete, Reason = reason };
+        return ProcessAccountingClassification.Record(snapshot, _phase);
     }
 
     public static ProcessExitEvidence ObserveExit(InertProcessIdentity identity, SafeFileHandle handle, string? image)
@@ -213,12 +207,12 @@ public sealed class ProcessAccountingCollector
         }
         catch (Exception) { FinalFail(AccountingReason.AcknowledgementMissing); }
         var final = Capture("final-empty", _snapshots.Count, InventoryKind.FinalEmptyJob);
-        var failure = ProcessAccountingOracle.SnapshotFailure(final);
-        bool empty = final.Status == AccountingStatus.Complete && final.Pids.Listed == 0 && final.Pids.Assigned == 0 && final.After.ActiveProcesses == 0;
-        if (!empty) FinalFail(failure != AccountingReason.None ? failure : AccountingReason.FinalJobNotProvenEmpty,
-            nativeError: final.Before.NativeError != 0 ? final.Before.NativeError : final.Pids.NativeError != 0 ? final.Pids.NativeError : final.After.NativeError);
+        var failure = ProcessAccountingClassification.Snapshot(final, AccountingPhase.Final);
+        bool empty = failure is null && final.Status == AccountingStatus.Complete && final.Pids.Listed == 0 && final.Pids.Assigned == 0 && final.After.ActiveProcesses == 0;
+        if (failure is not null) FinalAccountingRejection ??= failure;
+        else if (!empty) FinalFail(AccountingReason.FinalJobNotProvenEmpty);
         _final = new(Binding, final, true, _terminal?.AllProcessReferencesReleased == true,
-            _releasedAt, _terminal?.ReleasedAt ?? 0, empty ? AccountingReason.None : AccountingReason.FinalJobNotProvenEmpty);
+            _releasedAt, _terminal?.ReleasedAt ?? 0, failure?.Reason ?? (empty ? AccountingReason.None : AccountingReason.FinalJobNotProvenEmpty));
         WriteFinal("final-job", _final);
     }
 
@@ -252,13 +246,26 @@ public sealed class ProcessAccountingCollector
         "post-inspect" => AccountingPhase.PostInspect, "pre-stop" => AccountingPhase.PreStop, _ => AccountingPhase.Final
     };
     private void Fail(AccountingReason reason, int nativeError = 0)
-    { if (_failure == AccountingReason.None) { _failure = reason; _failurePhase = _phase; _failureNativeError = nativeError; } }
+    {
+        if (_phase == AccountingPhase.Final) { FinalFail(reason, nativeError: nativeError); return; }
+        Fail(new(reason, Status(reason), _phase, nativeError));
+    }
+    private void Fail(AccountingRejection rejection)
+    {
+        if (_failure == AccountingReason.None)
+        { _failure = rejection.Reason; _failurePhase = rejection.Phase; _failureNativeError = rejection.NativeError; }
+    }
+    private ProcessAccountingRejectedException Rejection() => new(new(_failure, Status(_failure), _failurePhase, _failureNativeError));
     private void FinalFail(AccountingReason reason, AccountingPhase phase = AccountingPhase.Final, int nativeError = 0)
     { FinalAccountingRejection ??= new(reason, Status(reason), phase, nativeError); }
     private void WriteWork<T>(string name, T value, AccountingPhase phase)
     {
         try { AccountingFiles.Write(_directory, name, value); }
-        catch (Exception) { throw new ProcessAccountingRejectedException(new(AccountingReason.MissingRecord, AccountingStatus.Incomplete, phase)); }
+        catch (Exception)
+        {
+            if (_failure != AccountingReason.None) throw Rejection();
+            throw new ProcessAccountingRejectedException(new(AccountingReason.MissingRecord, AccountingStatus.Incomplete, phase));
+        }
     }
     private bool WriteFinal<T>(string name, T value, AccountingPhase phase = AccountingPhase.Final)
     {
