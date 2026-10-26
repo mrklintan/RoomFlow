@@ -13,6 +13,13 @@ public static class ProcessAccountingClassification
         var failedMember = snapshot.Members.OrderBy(row => row.ObservedPid).FirstOrDefault(row =>
             row.Reason == AccountingReason.QueryFailed && (row.Identity is null || !row.Retained || !row.MembershipVerified));
         if (failedMember is not null) return Cause(AccountingReason.QueryFailed, phase, failedMember.NativeError);
+        // Capture can retain identity/membership successfully but fail its separate image-path query.
+        // Require that actual producer shape, not only a declared Reason or an unpinned/wrong image.
+        var failedImage = snapshot.Members.OrderBy(row => row.ObservedPid).FirstOrDefault(row =>
+            row.Identity is { CreationTime: > 0 } && row.Identity.ProcessId == row.ObservedPid && row.ObservedPid > 0 &&
+            row.Retained && row.MembershipVerified && row.ImagePath is null && row.ImageStatus == ImageEvidenceStatus.Unavailable &&
+            row.Sha256 is null && row.FileBytes is null && row.Reason == AccountingReason.ImageUnavailable);
+        if (failedImage is not null) return Cause(AccountingReason.ImageUnavailable, phase, failedImage.NativeError);
 
         // Recompute from raw fields, avoiding the oracle's generic early Status guard on a recorded failure.
         // The positive oracle still inspects the original Status and complete inventory without normalization.
@@ -37,6 +44,7 @@ public static class ProcessAccountingClassification
         var denied = coverage.Rows.OrderBy(row => row.Target.ObservedPid).FirstOrDefault(row =>
             snapshot.Members.Contains(row.Target) && row.Reason == AccountingReason.ObserverCoverageMissing &&
             coverage.Rows.Count(candidate => candidate.Target.ObservedPid == row.Target.ObservedPid) == 1 &&
+            row.Timestamp >= snapshot.EndedAt && row.Timestamp <= coverage.Timestamp &&
             row.NativeError != 0 && (row.ObservedIdentity is null || row.Wait is ProcessWaitState.Missing or ProcessWaitState.Failed));
         return Cause(reason, phase, denied?.NativeError ?? 0);
     }
@@ -55,9 +63,7 @@ public static class ProcessAccountingClassification
             var reason = root is null ? AccountingReason.UnexpectedMember :
                 ProcessAccountingOracle.RoleFailure(row, root, snapshot.Binding.Owner, image, hash);
             if (reason == AccountingReason.None) continue;
-            int error = reason == AccountingReason.ImageUnavailable && row.Reason == AccountingReason.ImageUnavailable &&
-                row.ImageStatus == ImageEvidenceStatus.Unavailable ? row.NativeError : 0;
-            return Cause(reason, phase, error);
+            return Cause(reason, phase); // Query-error attribution is performed at the earlier owner boundary.
         }
         return null;
     }
