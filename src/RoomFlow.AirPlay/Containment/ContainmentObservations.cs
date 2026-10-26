@@ -12,7 +12,7 @@ public sealed record InertProcessIdentity(int ProcessId, long CreationTime);
 public sealed record ContainmentCheckpoint(string Phase, InertProcessIdentity Owner, InertProcessIdentity[] Children,
     long Timestamp, long DeadlineArmedAt, long FirstTerminationAt, bool TerminationRequested, bool DeadlineExpired,
     long OwnerStartedAt = 0, bool PreResumeMembershipVerified = false,
-    bool JobOwnerHandleNonInheritable = false, bool InheritedParentHandleVerified = false);
+    bool JobOwnerHandleNonInheritable = false, bool InheritedParentHandleVerified = false, InventoryKind InventoryKind = InventoryKind.KnownRootOnly);
 public enum ProcessWaitState { Alive, Exited, Failed, Missing }
 public sealed record InertProcessObservation(InertProcessIdentity Identity, ProcessWaitState State, long Timestamp);
 

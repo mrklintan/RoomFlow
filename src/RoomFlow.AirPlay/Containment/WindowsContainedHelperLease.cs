@@ -30,6 +30,8 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
     private bool _treeReaped;
     private bool _membershipVerified, _inheritanceVerified;
     private TerminationLatch? _terminationLatch;
+    private ProcessAccountingCollector? _accounting;
+    public ProcessAccountingResult? Accounting => _accounting?.Result();
     public HelperMilestone Milestones { get; private set; }
     public int? ActualExitCode { get; private set; }
     public long ProcessCreationTime { get; private set; }
@@ -81,6 +83,11 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
         Stage = "Attributes";
         _parent = OpenProcess(QueryAndSynchronize, true, (uint)Environment.ProcessId); Valid(_parent);
         _ownerIdentity = new(Environment.ProcessId, CreationTime(_parent));
+        if (_case == ContainmentCase.Inspection)
+        {
+            _accounting = new(_package, _job, _ownerIdentity, evidenceDirectory);
+            _accounting.CaptureAndCoverAsync("baseline", Lifetime).GetAwaiter().GetResult();
+        }
         LaunchFault = _case switch
         {
             ContainmentCase.AttributeFailure => LaunchFault.UnknownAttribute,
@@ -128,6 +135,11 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             ProcessId = checked((int)info.ProcessId);
             Stage = "Containment";
             ProcessCreationTime = CreationTime(_process);
+            if (_accounting is not null)
+            {
+                _accounting.Root = new(ProcessId, ProcessCreationTime);
+                _accounting.CaptureAndCoverAsync("after-creation", Lifetime).GetAwaiter().GetResult();
+            }
             Emit("after-creation", [new(ProcessId, ProcessCreationTime)]);
             PauseAt(ContainmentCase.ParentDeathAfterCreation);
             Check(IsProcessInJob(_process, _job, out bool inside));
@@ -135,6 +147,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
                 throw new InvalidDataException("Created helper identity/containment mismatch.");
             _membershipVerified = true; // Actual IsProcessInJob and retained image check above succeeded.
             Emit("before-resume", [new(ProcessId, ProcessCreationTime)]); PauseAt(ContainmentCase.ParentDeathBeforeResume);
+            if (_accounting is not null) _accounting.CaptureAndCoverAsync("before-resume", Lifetime).GetAwaiter().GetResult();
             Stage = "Resume";
             caller.ThrowIfCancellationRequested(); Lifetime.ThrowIfCancellationRequested();
             if (ResumeThread(_thread) == uint.MaxValue) Check(false);
@@ -189,6 +202,8 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             }
             Stage = "Control";
             var packet = HelperControlPacket.Decode(request);
+            if (_accounting is not null && packet.Kind == HelperControlKind.Inspect)
+                await _accounting.CaptureAndCoverAsync("pre-inspect", linked.Token).ConfigureAwait(false);
             await ControlFrame.WriteAsync(pipe, request, linked.Token).ConfigureAwait(false);
             Milestones |= packet.Kind == HelperControlKind.Hello ? HelperMilestone.HelloSent : HelperMilestone.InspectSent;
             if (packet.Kind == HelperControlKind.Inspect)
@@ -202,6 +217,11 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             Milestones |= packet.Kind == HelperControlKind.Hello ? HelperMilestone.HelloAccepted : HelperMilestone.InspectAccepted;
             if (packet.Kind == HelperControlKind.Inspect)
             {
+                if (_accounting is not null)
+                {
+                    await _accounting.CaptureAndCoverAsync("post-inspect", linked.Token).ConfigureAwait(false);
+                    await _accounting.CaptureAndCoverAsync("pre-stop", linked.Token).ConfigureAwait(false);
+                }
                 Emit("before-native-permit", DescribeJobChildren());
                 PauseAt(ContainmentCase.ParentDeathBeforeNativePermit); // No permit exists/sent.
             }
@@ -265,6 +285,14 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             ActualExitCode = unchecked((int)exit);
             Milestones |= HelperMilestone.RootExited;
         }
+        if (_accounting is not null)
+            await _accounting.CompleteCleanupAsync(true, () =>
+            {
+                _thread?.Dispose(); _thread = null;
+                _process?.Dispose(); _process = null;
+            }, token).ConfigureAwait(false);
+        if (_job is not null && JobProcesses(_job).Length != 0)
+            throw new InvalidDataException("Final physical Job emptiness was not confirmed.");
         _treeReaped = true;
         _reapedAt = Stopwatch.GetTimestamp();
     }
@@ -279,6 +307,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
         _shutdown.Dispose(); _terminate.Dispose(); _lifetime.Dispose();
         _terminationLatch?.Dispose();
         _package.Dispose();
+        _accounting?.Released(true);
     }
 
     private void Emit(string name, InertProcessIdentity[] children)

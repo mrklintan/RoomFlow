@@ -1,0 +1,109 @@
+namespace RoomFlow.AirPlay.Containment;
+
+public static class ProcessAccountingOracle
+{
+    public static AccountingReason SnapshotFailure(JobSnapshot snapshot)
+    {
+        var before = snapshot.Before; var after = snapshot.After; var pids = snapshot.Pids;
+        if (snapshot.Kind is not (InventoryKind.CompleteJobSnapshot or InventoryKind.FinalEmptyJob) ||
+            snapshot.Status != AccountingStatus.Complete || !before.Succeeded || !after.Succeeded || !pids.Succeeded)
+            return AccountingReason.InventoryIncomplete;
+        if (snapshot.Sequence is < 0 or >= ProcessAccountingContract.MaxSnapshots || snapshot.Frequency <= 0 ||
+            snapshot.StartedAt <= 0 || snapshot.EndedAt < snapshot.StartedAt || pids.Capacity != 4 ||
+            pids.Assigned != pids.Listed || pids.Listed > pids.Capacity || pids.Pids.Length != pids.Listed ||
+            pids.ReturnedBytes < 8 + 8 * pids.Listed || pids.Pids.Distinct().Count() != pids.Pids.Length ||
+            snapshot.Members.Length != pids.Listed || snapshot.Ledger.Length > ProcessAccountingContract.MaxIdentities)
+            return AccountingReason.InventoryIncomplete;
+        if (before.TotalProcesses != after.TotalProcesses || before.ActiveProcesses != after.ActiveProcesses ||
+            before.LimitTerminated != after.LimitTerminated) return AccountingReason.UnstableInventory;
+        if (after.ActiveProcesses != pids.Listed) return AccountingReason.InventoryIncomplete;
+        if (after.LimitTerminated != 0 || after.TotalProcesses != snapshot.Ledger.Length)
+            return AccountingReason.LifetimeAccountingGap;
+        if (snapshot.Members.Any(row => row.Identity is null || !row.Retained || !row.MembershipVerified) ||
+            !snapshot.Members.Select(row => row.ObservedPid).Order().SequenceEqual(pids.Pids.Order()) ||
+            snapshot.Ledger.Any(row => row.Identity is null) ||
+            snapshot.Members.Any(row => !snapshot.Ledger.Contains(row)) ||
+            snapshot.Ledger.Select(row => row.Identity).Distinct().Count() != snapshot.Ledger.Length)
+            return AccountingReason.IdentityMismatch;
+        return AccountingReason.None;
+    }
+
+    public static AccountingReason RoleFailure(ProcessEvidence row, InertProcessIdentity root,
+        InertProcessIdentity owner, string expectedImage, string expectedHash)
+    {
+        if (row.Identity != root || row.ObservedPid != root.ProcessId || row.Role != ProcessRole.RootHelper)
+            return AccountingReason.UnexpectedMember;
+        if (!row.Retained || !row.MembershipVerified || row.Reason != AccountingReason.None) return AccountingReason.IdentityMismatch;
+        if (row.ImageStatus != ImageEvidenceStatus.PinnedLockedPayload || row.ImagePath != expectedImage || row.Sha256 != expectedHash ||
+            row.FileBytes is null or <= 0) return AccountingReason.ImageUnavailable;
+        if (row.Relationship != RelationshipStatus.BoundToRetainedOwner || row.ParentIdentity != owner || row.ParentPid != owner.ProcessId)
+            return AccountingReason.RelationshipUnresolved;
+        return AccountingReason.None;
+    }
+
+    public static AccountingReason CoverageFailure(JobSnapshot snapshot, CoverageReceipt coverage)
+    {
+        if (coverage.Binding != snapshot.Binding || coverage.Sequence != snapshot.Sequence || coverage.Timestamp < snapshot.EndedAt) return AccountingReason.WrongRun;
+        if (coverage.OmissionCount != 0 || coverage.Rows.Length != snapshot.Members.Length ||
+            coverage.Retained.Length != snapshot.Ledger.Length || coverage.Retained.Length > 4 ||
+            coverage.Retained.Distinct().Count() != coverage.Retained.Length ||
+            snapshot.Ledger.Any(row => row.Identity is null || !coverage.Retained.Contains(row.Identity))) return AccountingReason.ObserverCoverageMissing;
+        foreach (var target in snapshot.Members)
+        {
+            var rows = coverage.Rows.Where(row => row.Target.ObservedPid == target.ObservedPid).ToArray();
+            if (target.Identity is null || rows.Length != 1 || rows[0].Target != target || rows[0].ObservedIdentity != target.Identity ||
+                rows[0].ObservedImagePath != target.ImagePath || rows[0].Wait != ProcessWaitState.Alive ||
+                rows[0].Timestamp < snapshot.EndedAt || rows[0].Timestamp > coverage.Timestamp || rows[0].ObservedParentPid != target.ParentPid || rows[0].ImageStatus != target.ImageStatus || rows[0].Sha256 != target.Sha256 || rows[0].Reason != AccountingReason.None || !coverage.Retained.Contains(target.Identity))
+                return AccountingReason.ObserverCoverageMissing;
+        }
+        return AccountingReason.None;
+    }
+
+    public static AccountingReason Qualify(ProcessAccountingResult? result, InertProcessIdentity root, string image, string hash)
+    {
+        if (result is null || result.Binding.Schema != 1 || result.Binding.Request.Case != "Inspection" ||
+            result.Binding.Request.RunId == Guid.Empty || result.Binding.JobGeneration == Guid.Empty)
+            return AccountingReason.MissingRecord;
+        if (result.Status != AccountingStatus.Complete || result.Reason != AccountingReason.None)
+            return result.Reason == AccountingReason.None ? AccountingReason.InventoryIncomplete : result.Reason;
+        string[] phases = ["baseline", "after-creation", "before-resume", "pre-inspect", "post-inspect", "pre-stop"];
+        if (result.Snapshots.Length != phases.Length || result.Coverage.Length != phases.Length) return AccountingReason.MissingRecord;
+        for (int index = 0; index < phases.Length; index++)
+        {
+            var snapshot = result.Snapshots[index]; var coverage = result.Coverage[index];
+            if (snapshot.Binding != result.Binding || snapshot.Sequence != index || snapshot.Phase != phases[index] || (index > 0 && snapshot.StartedAt < result.Snapshots[index - 1].EndedAt)) return AccountingReason.WrongRun;
+            var failure = SnapshotFailure(snapshot); if (failure != AccountingReason.None) return failure;
+            if (index == 0 ? snapshot.Members.Length != 0 : snapshot.Members.Length != 1 || snapshot.Ledger.Length != 1)
+                return AccountingReason.UnexpectedMember;
+            foreach (var row in snapshot.Ledger)
+            { failure = RoleFailure(row, root, result.Binding.Owner, image, hash); if (failure != AccountingReason.None) return failure; }
+            failure = CoverageFailure(snapshot, coverage); if (failure != AccountingReason.None) return failure;
+        }
+        if (result.OwnerExits is not { } owner || result.ObserverTerminal is not { } observer || result.FinalJob is not { } final ||
+            result.Release is not { } release) return AccountingReason.MissingRecord;
+        if (owner.Binding != result.Binding || observer.Binding != result.Binding || final.Binding != result.Binding || release.Binding != result.Binding)
+            return AccountingReason.WrongRun;
+        if (owner.Ledger.Length != 1 || owner.Ledger[0].Identity != root || observer.OmissionCount != 0 ||
+            !Exited(owner.Exits, root, image) || !Exited(observer.Exits, root, image) ||
+            RoleFailure(owner.Ledger[0], root, result.Binding.Owner, image, hash) != AccountingReason.None) return AccountingReason.ExitEvidenceMissing;
+        if (!owner.IpcDrained || !observer.AllProcessReferencesReleased || !final.OwnerProcessReferencesReleased ||
+            !final.ObserverProcessReferencesReleased || !release.IpcDrained || !release.ProcessAndThreadReferencesReleased ||
+            !release.JobClosed || !release.OtherResourcesClosed) return AccountingReason.ReferencesNotReleased;
+        var empty = final.Snapshot;
+        if (empty.Binding != result.Binding || empty.Sequence != 6 || empty.Kind != InventoryKind.FinalEmptyJob ||
+            SnapshotFailure(empty) != AccountingReason.None || empty.Pids.Assigned != 0 || empty.Pids.Listed != 0 ||
+            empty.Members.Length != 0 || empty.After.ActiveProcesses != 0 || empty.After.TotalProcesses != 1 || empty.Ledger.Length != 1 ||
+            RoleFailure(empty.Ledger[0], root, result.Binding.Owner, image, hash) != AccountingReason.None ||
+            owner.Timestamp < result.Snapshots[^1].EndedAt || owner.Timestamp < owner.Exits[0].Timestamp ||
+            observer.ReleasedAt < observer.Exits[0].Timestamp || observer.Timestamp < observer.ReleasedAt ||
+            final.OwnerReferencesReleasedAt < owner.Timestamp || observer.ReleasedAt < owner.Timestamp ||
+            final.ObserverReferencesReleasedAt != observer.ReleasedAt || empty.StartedAt < Math.Max(final.OwnerReferencesReleasedAt, observer.ReleasedAt) ||
+            release.Timestamp < empty.EndedAt) return AccountingReason.FinalJobNotProvenEmpty;
+        return AccountingReason.None;
+    }
+
+    private static bool Exited(ProcessExitEvidence[] rows, InertProcessIdentity root, string image) => rows.Length == 1 && rows[0].Identity == root &&
+        rows[0].ImagePath == image && rows[0].Timestamp > 0 &&
+        rows[0].Wait == ProcessWaitState.Exited && rows[0].ExitQuerySucceeded && rows[0].ExitCode == 0x504f33 &&
+        rows[0].ExitTime > root.CreationTime && rows[0].Reason == AccountingReason.None;
+}

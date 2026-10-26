@@ -8,7 +8,7 @@ public sealed record ContainmentOwnerResult(string Outcome, bool Reaped, bool De
     bool QuarantineObserved, bool ParallelReservationRejected, int KillError, long WorkMilliseconds = 0, long ReapMilliseconds = 0,
     string Stage = "", int NativeError = 0, HelperRejectionReason FailureReason = HelperRejectionReason.None,
     HelperMilestone Milestones = HelperMilestone.None, int? ActualHelperExitCode = null,
-    int HelperProcessId = 0, long HelperCreationTime = 0, LaunchFault LaunchFault = LaunchFault.None);
+    int HelperProcessId = 0, long HelperCreationTime = 0, LaunchFault LaunchFault = LaunchFault.None, ProcessAccountingResult? Accounting = null);
 
 [SupportedOSPlatform("windows")]
 public sealed class WindowsContainmentOwner
@@ -73,5 +73,5 @@ public sealed class WindowsContainmentOwner
         HelperRejectionReason reason, int nativeError) => new(outcome, reaped, _lease!.DeadlineExpired,
         quarantine, parallel, _lease.KillError, _lease.WorkMilliseconds, _lease.ReapMilliseconds,
         _lease.Stage, nativeError, reason, _lease.Milestones, _lease.ActualExitCode,
-        _lease.ProcessId, _lease.ProcessCreationTime, _lease.LaunchFault);
+        _lease.ProcessId, _lease.ProcessCreationTime, _lease.LaunchFault, _lease.Accounting);
 }

@@ -13,7 +13,7 @@ public static class ContainmentCaseOracle
     private static bool No(ContainmentOwnerResult r, HelperMilestone flags) => (r.Milestones & flags) == 0;
 
     public static bool Expected(ContainmentCase fault, ContainmentOwnerResult? r, bool observedExited,
-        bool forcedCleanup, int completePeerCount, bool restrictedHostReady)
+        bool forcedCleanup, int completePeerCount, bool restrictedHostReady, string? expectedImage = null, string? expectedSha256 = null)
     {
         if (r is null || !r.Reaped || r.KillError != 0 || !observedExited || forcedCleanup) return false;
         bool created = r.HelperProcessId > 0 && r.HelperCreationTime > 0;
@@ -25,7 +25,10 @@ public static class ContainmentCaseOracle
         bool initialization = r.Outcome == "InitializationRejected" && !created && No(r, Admission | HelperMilestone.HelloSent | HelperMilestone.InspectSent);
         return fault switch
         {
-            ContainmentCase.Inspection => complete,
+            ContainmentCase.Inspection => complete && !r.DeadlineExpired && r.WorkMilliseconds is >= 0 and < 20000 &&
+                r.ReapMilliseconds is >= 0 and <= 3000 && expectedImage is not null && expectedSha256 is not null &&
+                r.Accounting is { Status: AccountingStatus.Complete, Reason: AccountingReason.None } &&
+                ProcessAccountingOracle.Qualify(r.Accounting, new(r.HelperProcessId, r.HelperCreationTime), expectedImage, expectedSha256) == AccountingReason.None,
             ContainmentCase.NoParallel => complete && r.ParallelReservationRejected && completePeerCount == 1,
             ContainmentCase.Descendant => complete && completePeerCount == 2,
             ContainmentCase.Deadline => created && r.DeadlineExpired && r.Stage == "Control" && Has(r, Inspect | HelperMilestone.RootExited) &&

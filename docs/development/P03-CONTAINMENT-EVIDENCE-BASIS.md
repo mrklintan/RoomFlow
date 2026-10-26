@@ -1,4 +1,25 @@
-# P03 containment evidence basis — PROPOSED, NOT ACCEPTED
+# P03 R05 evidence-basis submission — actual results still required
+
+The earlier bounded engineering basis was accepted externally at6ce by actual independent
+104254Z review; that is not actual-result qualification. The single6ce Inspection was NOT
+ACCEPTED under actual110934Z review because of unexplained membership/incomplete observer
+coverage. R05 remains OPEN. Its exact accounting correction plan was independently accepted
+at120629Z (SHA256 E34D0A99915087CE29E5DA84E5E6C8361B3749B88D2FD794707FE020D96EEF48).
+
+This new candidate uses manifestv3/accounting-schema1/Inspection.RootHelperOnly.v1, complete
+bounded Job/ledger records, independent observer coverage and final-empty/reference-release
+evidence as described in the [current package contract](P03-CONTAINMENT-PACKAGE.md). Unknown
+or missing identities/images/relationships/exits cannot qualify. The observer closes its
+process references while the owner is alive, before the owner's final accounting, with no
+Job handle or dependency cycle. Cleanup and qualification remain separate. No auxiliary role
+or cap/privilege expansion is inferred. This new source/package is unaccepted/unexecuted.
+
+Only future ordinary Inspection is a candidate for renewed pre-use review. Other cases remain
+held; the two literal kernel intervals remain INDETERMINATE, not PASS. No MF advancement,
+self-waiver or actual-result acceptance follows from compile/model tests. The original basis
+below is historical submission text and retains its limited API-contract reasoning; it does
+not supply the new R05 evidence or restore old22-case execution scope.
+## Original bounded engineering basis submission (historical)
 
 Requested in `P03-20261026T0951-5c3b499-conductor-R02-R04-correction.md` after the actual
 `P03-20261026T094712Z-5c3b499-pre-use-review.md` (SHA256

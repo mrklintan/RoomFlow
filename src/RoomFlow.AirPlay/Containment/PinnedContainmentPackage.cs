@@ -6,7 +6,7 @@ namespace RoomFlow.AirPlay.Containment;
 
 public sealed record ContainmentFile(string Path, long Bytes, string Sha256);
 public sealed record ContainmentManifest(int Version, string SourceCommit, string WorkspaceRoot,
-    string Executable, ContainmentFile[] Files, string WindowsBuild);
+    string Executable, ContainmentFile[] Files, string WindowsBuild, int AccountingSchema, string InspectionPolicy);
 
 // Holds every reviewed payload open without write/delete sharing until owned cleanup.
 // This is file validation only; constructing it never starts an executable.
@@ -16,9 +16,11 @@ public sealed class PinnedContainmentPackage : IDisposable
     public string DirectoryPath { get; }
     public string ExecutablePath { get; }
     public ContainmentManifest Manifest { get; }
+    public string ManifestSha256 { get; }
 
     public PinnedContainmentPackage(string manifestPath, string expectedManifestHash, string expectedSource)
     {
+        ManifestSha256 = expectedManifestHash;
         if (!IsHex(expectedManifestHash, 64) || !IsHex(expectedSource, 40)) throw Invalid();
         manifestPath = Path.GetFullPath(manifestPath);
         RejectReparsePath(manifestPath);
@@ -31,7 +33,7 @@ public sealed class PinnedContainmentPackage : IDisposable
             if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(json), Convert.FromHexString(expectedManifestHash))) throw Invalid();
             Manifest = JsonSerializer.Deserialize<ContainmentManifest>(json, new JsonSerializerOptions
             { MaxDepth = 8, PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw Invalid();
-            if (Manifest.Version != 2 || Manifest.SourceCommit != expectedSource || string.IsNullOrWhiteSpace(Manifest.WindowsBuild) ||
+            if (Manifest.Version != 3 || Manifest.AccountingSchema != 1 || Manifest.InspectionPolicy != ProcessAccountingContract.Policy || Manifest.SourceCommit != expectedSource || string.IsNullOrWhiteSpace(Manifest.WindowsBuild) ||
                 Manifest.Files is null || Manifest.Files.Length is < 1 or > 512 ||
                 !Path.IsPathFullyQualified(Manifest.WorkspaceRoot)) throw Invalid();
             RequireWithin(DirectoryPath, Path.Combine(Manifest.WorkspaceRoot, "artifacts", "run", "containment"));
@@ -88,7 +90,7 @@ public sealed class PinnedContainmentPackage : IDisposable
 
     private static void RejectReparsePath(string path)
     {
-        if (path.StartsWith("\\\\", StringComparison.Ordinal)) throw Invalid();
+        if (!ProcessAccountingContract.IsLocalImagePath(path) || new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed) throw Invalid();
         for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
             if ((File.Exists(current) || System.IO.Directory.Exists(current)) &&
                 (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw Invalid();

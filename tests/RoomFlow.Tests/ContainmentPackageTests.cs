@@ -94,6 +94,18 @@ public sealed class ContainmentPackageTests
         Assert.Throws<InvalidDataException>(() => fixture.Open());
     }
 
+    [Theory]
+    [InlineData(2, 1, "Inspection.RootHelperOnly.v1")]
+    [InlineData(3, 0, "Inspection.RootHelperOnly.v1")]
+    [InlineData(3, 1, "Inspection.AllowAuxiliary.v1")]
+    [InlineData(3, 1, "")]
+    public void LegacyOrUnknownAccountingPolicyCannotBeActivated(int version, int schema, string policy)
+    {
+        using var fixture = new BundleFixture();
+        fixture.ReplaceManifest(fixture.Manifest with { Version = version, AccountingSchema = schema, InspectionPolicy = policy });
+        Assert.Throws<InvalidDataException>(() => fixture.Open());
+    }
+
     [Fact]
     public void EvidenceMustBeFreshInsideTheAssignedArtifactsRoot()
     {
@@ -142,7 +154,7 @@ public sealed class ContainmentPackageTests
             foreach (string name in names) File.WriteAllText(Path.Combine(Bundle, name), "Synthetic file only. Never executed.");
             var files = names.Select(n => new ContainmentFile(n, new FileInfo(Path.Combine(Bundle, n)).Length,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Bundle, n)))))).ToArray();
-            Manifest = new(2, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString); ReplaceManifest(Manifest);
+            Manifest = new(3, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 1, ProcessAccountingContract.Policy); ReplaceManifest(Manifest);
         }
         public void ReplaceManifest(ContainmentManifest manifest)
         {

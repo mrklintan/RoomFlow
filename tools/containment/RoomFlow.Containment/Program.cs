@@ -16,14 +16,14 @@ namespace RoomFlow.Containment;
 internal static class Program
 {
     private static readonly JsonSerializerOptions ObservationJson = new()
-    { MaxDepth = 8, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, Converters = { new JsonStringEnumConverter(allowIntegerValues: false) } };
+    { MaxDepth = 12, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, Converters = { new JsonStringEnumConverter(allowIntegerValues: false) } };
     private const string ExecutionFlag = "--execute-reviewed-inert-package";
     public static async Task<int> Main(string[] args)
     {
         try
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || IntPtr.Size != 8) return 2;
-            if (args is ["--leaf"]) { Thread.Sleep(10000); return 0; }
+            if (args is ["--leaf"]) return 2; // v3 has no assigned leaf role.
             if (args.Length == 6 && args[0] == "--helper") return await HelperAsync(args);
             if (args.Length == 7 && args[6] == ExecutionFlag)
             {
@@ -41,6 +41,7 @@ internal static class Program
         string pipeName = args[1];
         if (!pipeName.StartsWith("RoomFlow-P03-", StringComparison.Ordinal) || pipeName.Length != 45) return 2;
         var fault = ContainmentArguments.ParseCase(args[4]);
+        if (fault != ContainmentCase.Inspection) return 2;
         using var parent = new SafeFileHandle(new nint(long.Parse(args[2], NumberStyles.HexNumber, CultureInfo.InvariantCulture)), true);
         uint parentPid = uint.Parse(args[3], CultureInfo.InvariantCulture);
         if (parent.IsInvalid || WindowsContainmentNative.GetProcessId(parent) != parentPid ||
@@ -103,6 +104,7 @@ internal static class Program
             if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) throw new PlatformNotSupportedException("Windows build differs from the reviewed package.");
             string output = package.RequireEvidenceDirectory(args[5]);
             var fault = ContainmentArguments.ParseCase(args[4]);
+            if (fault != ContainmentCase.Inspection) { package.Dispose(); return 2; }
             if (fault == ContainmentCase.HashMismatch)
             {
                 string wrong = (args[2][0] == '0' ? "1" : "0") + args[2][1..];
@@ -128,6 +130,154 @@ internal static class Program
     }
 
     private static async Task<int> ObserveAsync(string[] args)
+    {
+        if (ContainmentArguments.ParseCase(args[4]) != ContainmentCase.Inspection) return 2;
+        using var package = new PinnedContainmentPackage(args[1], args[2], args[3]);
+        if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) return 2;
+        string output = package.RequireEvidenceDirectory(args[5]);
+        using var executionLock = new FileStream(Path.Combine(package.Manifest.WorkspaceRoot, "artifacts", "containment-evidence", ".execution.lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var request = new AccountingRequest(Guid.NewGuid(), args[3], args[2], Environment.OSVersion.VersionString, "Inspection");
+        AccountingFiles.Write(output, "accounting-request", request);
+        string ownerDirectory = Path.Combine(output, "owner");
+        var start = new ProcessStartInfo(package.ExecutablePath)
+        { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = package.DirectoryPath };
+        foreach (string value in new[] { "--owner", args[1], args[2], args[3], "Inspection", ownerDirectory, ExecutionFlag }) start.ArgumentList.Add(value);
+        start.Environment.Clear();
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string tmp = Path.Combine(output, "observer-tmp"); Directory.CreateDirectory(tmp);
+        foreach (var pair in new Dictionary<string, string> { ["SystemRoot"] = windows, ["windir"] = windows,
+            ["TEMP"] = tmp, ["TMP"] = tmp, ["DOTNET_EnableDiagnostics"] = "0", ["COMPlus_EnableDiagnostics"] = "0" }) start.Environment.Add(pair.Key, pair.Value);
+        using var owner = Process.Start(start) ?? throw new IOException("Could not start inert owner.");
+        using var ownerHandle = new SafeFileHandle(owner.SafeHandle.DangerousGetHandle(), false);
+        var ownerIdentity = new InertProcessIdentity(owner.Id, WindowsContainmentNative.CreationTime(ownerHandle));
+        var handles = new Dictionary<InertProcessIdentity, SafeFileHandle>();
+        var observedImages = new Dictionary<InertProcessIdentity, string?>();
+        var coverage = new List<CoverageReceipt>();
+        AccountingBinding? binding = null;
+        ObserverTerminalReceipt? terminal = null;
+        int next = 0; bool failed = false, forcedOwnerCleanup = false;
+        var elapsed = Stopwatch.StartNew();
+        try
+        {
+            while (!owner.HasExited && elapsed.Elapsed < TimeSpan.FromSeconds(35))
+            {
+                string bindingPath = Path.Combine(ownerDirectory, "accounting-start.json");
+                if (binding is null && File.Exists(bindingPath))
+                {
+                    binding = AccountingFiles.Read<AccountingBinding>(bindingPath);
+                    if (binding.Schema != 1 || binding.Request != request || binding.Owner != ownerIdentity || binding.JobGeneration == Guid.Empty)
+                        throw new InvalidDataException("Observer accounting binding rejected.");
+                }
+                string snapshotPath = Path.Combine(ownerDirectory, $"snapshot-{next:D2}.json");
+                if (binding is not null && terminal is null && File.Exists(snapshotPath))
+                {
+                    if (next >= ProcessAccountingContract.MaxSnapshots - 1) throw new InvalidDataException("Observer snapshot capacity rejected.");
+                    var snapshot = AccountingFiles.Read<JobSnapshot>(snapshotPath);
+                    if (snapshot.Binding != binding || snapshot.Sequence != next || snapshot.Members.Length > 4 || snapshot.Ledger.Length > 4)
+                        throw new InvalidDataException("Observer snapshot binding rejected.");
+                    var rows = new List<ObserverCoverage>();
+                    foreach (var target in snapshot.Members)
+                    {
+                        InertProcessIdentity? actual = null; string? image = null; int? parent = null;
+                        int nativeError = 0; var wait = ProcessWaitState.Missing;
+                        var reason = AccountingReason.ObserverCoverageMissing;
+                        var imageStatus = ImageEvidenceStatus.Unavailable; string? hash = null;
+                        if (target.Identity is not null && target.MembershipVerified && target.Identity.ProcessId == target.ObservedPid &&
+                            target.Identity.CreationTime >= ownerIdentity.CreationTime)
+                        {
+                            try
+                            {
+                                if (!handles.TryGetValue(target.Identity, out var handle))
+                                {
+                                    handle = WindowsContainmentNative.OpenProcess(WindowsContainmentNative.QueryAndSynchronize, false, (uint)target.ObservedPid);
+                                    try
+                                    {
+                                        if (handle.IsInvalid) throw new System.ComponentModel.Win32Exception();
+                                        actual = new((int)WindowsContainmentNative.GetProcessId(handle), WindowsContainmentNative.CreationTime(handle));
+                                        if (actual != target.Identity) throw new InvalidDataException("Observer identity changed.");
+                                        handles.Add(actual, handle); handle = null!;
+                                    }
+                                    finally { handle?.Dispose(); }
+                                }
+                                handle = handles[target.Identity];
+                                actual = target.Identity;
+                                image = WindowsContainmentNative.ImagePath(handle);
+                                observedImages[target.Identity] = image;
+                                parent = WindowsContainmentNative.ParentPidOf(target.ObservedPid);
+                                uint state = WindowsContainmentNative.WaitForSingleObject(handle, 0);
+                                wait = state == 258 ? ProcessWaitState.Alive : state == 0 ? ProcessWaitState.Exited : ProcessWaitState.Failed;
+                                bool pinned = image == package.ExecutablePath && ProcessAccountingContract.IsLocalImagePath(image);
+                                imageStatus = pinned ? ImageEvidenceStatus.PinnedLockedPayload :
+                                    ProcessAccountingContract.IsLocalImagePath(image) ? ImageEvidenceStatus.NotReadUnreviewedImage : ImageEvidenceStatus.RejectedPath;
+                                hash = pinned ? package.Manifest.Files.Single(file => file.Path == package.Manifest.Executable).Sha256 : null;
+                                reason = wait == ProcessWaitState.Alive && image == target.ImagePath && parent == target.ParentPid ?
+                                    AccountingReason.None : AccountingReason.IdentityMismatch;
+                            }
+                            catch (Exception e)
+                            { reason = AccountingReason.ObserverCoverageMissing; nativeError = e is System.ComponentModel.Win32Exception native ? native.NativeErrorCode : 0; }
+                        }
+                        rows.Add(new(target, actual, image, imageStatus, hash, wait, Stopwatch.GetTimestamp(), reason, nativeError, parent));
+                    }
+                    var receipt = new CoverageReceipt(binding, next, rows.ToArray(), handles.Keys.ToArray(), rows.Count(row => row.Reason != AccountingReason.None), Stopwatch.GetTimestamp());
+                    coverage.Add(receipt); AccountingFiles.Write(ownerDirectory, $"coverage-{next:D2}", receipt); next++;
+                }
+                string exitsPath = Path.Combine(ownerDirectory, "owner-exits.json");
+                if (binding is not null && terminal is null && File.Exists(exitsPath))
+                {
+                    var exits = AccountingFiles.Read<OwnerExitReceipt>(exitsPath);
+                    if (exits.Binding != binding || exits.Ledger.Length > 4) throw new InvalidDataException("Exit receipt binding rejected.");
+                    // Do NOT wait for owner exit: owner is waiting for this terminal release.
+                    var until = Stopwatch.StartNew();
+                    ProcessExitEvidence[] rows;
+                    do
+                    {
+                        rows = handles.Select(pair => ProcessAccountingCollector.ObserveExit(pair.Key, pair.Value,
+                            observedImages.GetValueOrDefault(pair.Key))).ToArray();
+                        if (rows.All(row => row.Wait == ProcessWaitState.Exited) || until.Elapsed >= TimeSpan.FromMilliseconds(500)) break;
+                        await Task.Delay(2);
+                    } while (true);
+                    int omissions = exits.Ledger.Count(row => row.Identity is null || !handles.ContainsKey(row.Identity)) +
+                        rows.Count(row => row.Reason != AccountingReason.None);
+                    foreach (var handle in handles.Values) handle.Dispose(); handles.Clear();
+                    long released = Stopwatch.GetTimestamp();
+                    terminal = new(binding, rows, omissions, true, released, Stopwatch.GetTimestamp());
+                    AccountingFiles.Write(ownerDirectory, "observer-terminal", terminal);
+                }
+                await Task.Delay(2);
+            }
+            if (!owner.HasExited) { forcedOwnerCleanup = true; owner.Kill(false); }
+            await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception) { failed = true; }
+        finally
+        {
+            if (!owner.HasExited)
+            {
+                forcedOwnerCleanup = true; owner.Kill(false);
+                await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            foreach (var handle in handles.Values) handle.Dispose(); handles.Clear();
+        }
+        ContainmentOwnerResult? result = null;
+        string resultPath = Path.Combine(ownerDirectory, "result.json");
+        if (File.Exists(resultPath) && new FileInfo(resultPath).Length <= 262144)
+            result = JsonSerializer.Deserialize<ContainmentOwnerResult>(File.ReadAllBytes(resultPath), ObservationJson);
+        string expectedHash = package.Manifest.Files.Single(file => file.Path == package.Manifest.Executable).Sha256;
+        bool exited = terminal is { OmissionCount: 0 } && terminal.Exits.Length > 0 && terminal.Exits.All(row =>
+            row.Wait == ProcessWaitState.Exited && row.ExitQuerySucceeded && row.Reason == AccountingReason.None);
+        bool expected = !failed && !forcedOwnerCleanup && result?.Accounting?.Binding == binding &&
+            result?.Accounting?.ObserverTerminal?.ReleasedAt == terminal?.ReleasedAt && ContainmentCaseOracle.Expected(ContainmentCase.Inspection,
+            result, exited, false, 0, false, package.ExecutablePath, expectedHash);
+        string disposition = expected ? "PASS_OBSERVED_SCOPE_ONLY" : "FAIL_OR_INCOMPLETE_OBSERVATION";
+        Write(output, "observation", new { Case = "Inspection", Source = args[3], ManifestSha256 = args[2], Disposition = disposition,
+            WindowsBuild = Environment.OSVersion.VersionString, Owner = ownerIdentity, Coverage = coverage, ObserverTerminal = terminal,
+            RetainedProcessesExited = exited, ForcedOwnerCleanup = forcedOwnerCleanup, ObserverFailed = failed,
+            JobHandleHeldByObserver = false, OwnerResult = result, Milliseconds = elapsed.ElapsedMilliseconds, NativeAudioQualified = false });
+        return expected ? 0 : 4;
+    }
+
+    private static async Task<int> ObserveLegacyCasesHeldAsync(string[] args)
     {
         using var package = new PinnedContainmentPackage(args[1], args[2], args[3]);
         if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) throw new PlatformNotSupportedException("Windows build differs from the reviewed package.");

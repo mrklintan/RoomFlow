@@ -161,6 +161,52 @@ public static class WindowsContainmentNative
     internal static void Check(bool success) { if (!success) throw new Win32Exception(Marshal.GetLastWin32Error()); }
     internal static void Valid(SafeHandle handle) { if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error()); }
 
+    public static JobAccountingQuery QueryAccounting(SafeFileHandle job)
+    {
+        const int bytes = 48;
+        nint buffer = Marshal.AllocHGlobal(bytes);
+        try
+        {
+            bool ok = QueryInformationJobObject(job, 1, buffer, bytes, out uint returned);
+            int error = ok ? 0 : Marshal.GetLastWin32Error();
+            if (!ok || returned < bytes) return new(false, 0, 0, 0, error);
+            return new(true, unchecked((uint)Marshal.ReadInt32(buffer, 36)),
+                unchecked((uint)Marshal.ReadInt32(buffer, 40)), unchecked((uint)Marshal.ReadInt32(buffer, 44)), 0);
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    public static JobPidQuery QueryPidEvidence(SafeFileHandle job)
+    {
+        const int capacity = 4, bytes = 8 + capacity * 8;
+        nint buffer = Marshal.AllocHGlobal(bytes);
+        try
+        {
+            bool ok = QueryInformationJobObject(job, 3, buffer, bytes, out uint returned);
+            int error = ok ? 0 : Marshal.GetLastWin32Error();
+            if (!ok) return new(false, 0, 0, capacity, returned, [], error);
+            uint assigned = unchecked((uint)Marshal.ReadInt32(buffer)), count = unchecked((uint)Marshal.ReadInt32(buffer, 4));
+            if (assigned != count || count > capacity || returned < 8 + count * 8)
+                return new(false, assigned, count, capacity, returned, [], error);
+            var pids = Enumerable.Range(0, (int)count).Select(index => checked((int)Marshal.ReadInt64(buffer, 8 + index * 8))).ToArray();
+            return new(true, assigned, count, capacity, returned, pids, 0);
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    public static int? ParentPidOf(int target)
+    {
+        using var snapshot = CreateToolhelp32Snapshot(2, 0); Valid(snapshot);
+        var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf<ProcessEntry>(), File = "" };
+        bool found = Process32FirstW(snapshot, ref entry);
+        while (found)
+        {
+            if (entry.ProcessId == target) return checked((int)entry.ParentId);
+            found = Process32NextW(snapshot, ref entry);
+        }
+        return null; // No lookup of an unrelated parent or a later PID incarnation.
+    }
+
     internal static uint[] JobProcesses(SafeFileHandle job)
     {
         const int capacity = 4, bytes = 8 + capacity * 8;

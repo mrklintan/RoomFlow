@@ -47,7 +47,7 @@ try {
     })
     if ($files.Count -gt 512 -or ($files | Measure-Object Bytes -Sum).Sum -gt 512MB) { throw 'Payload exceeds reviewed capacity.' }
     $manifestPath = Join-Path $payload 'containment-manifest.json'
-    [ordered]@{ Version=2; SourceCommit=$head; WorkspaceRoot=$repo; WindowsBuild=[Environment]::OSVersion.VersionString; Executable='RoomFlow.Containment.exe'; Files=$files } |
+    [ordered]@{ Version=3; AccountingSchema=1; InspectionPolicy='Inspection.RootHelperOnly.v1'; SourceCommit=$head; WorkspaceRoot=$repo; WindowsBuild=[Environment]::OSVersion.VersionString; Executable='RoomFlow.Containment.exe'; Files=$files } |
         ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
     $manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
     $receipt = [ordered]@{ sourceCommit=$head; sourceClean=$true; manifest=$manifestPath; manifestSha256=$manifestHash;
