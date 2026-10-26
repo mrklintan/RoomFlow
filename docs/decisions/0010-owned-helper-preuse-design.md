@@ -36,11 +36,19 @@ The proposed host sequence, all before COM/MF activation:
    only noninheritable Job handle. Create user-restricted named-pipe server with current-user SID
    ACL and reject remote clients. Prepare all host cleanup state and arm the independent parent
    monotonic wall-clock timer BEFORE creating/resuming the child, never from inside MF.
-3. Create only the verified helper with `CREATE_SUSPENDED`; restrict inherited handles using an
-   explicit handle list. Assign it to the Job before resuming. If Job assignment, pipe setup,
-   timer setup or provenance checks fail, terminate/reap the still-suspended child; never resume
-   it uncontained. Hold ownership if exit cannot be established. A launch failure without a child
-   may release its reservation only after the launch actor proves no owned process was created.
+3. Create only the verified helper using `STARTUPINFOEX` with `PROC_THREAD_ATTRIBUTE_JOB_LIST`
+   naming the already configured kill-on-close Job, and
+   `CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT`. Job association must take effect AS PART OF
+   process creation, before successful creation can expose a suspended child to parent code.
+   Keep the parent-only noninheritable Job owner handle and attribute storage valid through
+   creation. Use a SEPARATE `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` for allowlisted inheritable IPC
+   handles; never inherit/duplicate the Job owner handle into the helper or another process.
+   Attribute setup, creation or containment failure is fail-closed: no uncontained
+   create-then-`AssignProcessToJobObject` fallback, ordinary create retry or resume. This also
+   applies if the host's existing Job/nesting constraints prevent the required creation-time
+   association. Terminate/reap any created contained child on later pipe/timer/provenance failure.
+   Hold ownership if exit cannot be established. A launch failure without a child may release
+   its reservation only after the launch actor proves no owned process was created.
 4. Resume into a small pre-native bootstrap. Bootstrap must not initialize COM/MF, load codec
    modules, start networking/capture or create children while awaiting a permit. Authenticate the
    pipe client by OS-reported client PID matching the retained process handle identity, current
@@ -53,6 +61,13 @@ The proposed host sequence, all before COM/MF activation:
    armed and cannot be extended by progress/heartbeats. Timeout, user cancel, lost parent pipe,
    malformed reply, child exit or any setup failure revoke the session and terminate the whole
    Job from the parent without waiting for cooperative child shutdown/native returns.
+
+Creation-time association closes the proposed design's separate-assignment crash window: a
+parent crash immediately after child creation must not leave an unassociated suspended orphan.
+`CREATE_SUSPENDED` alone provides no lifetime ownership. On loss of the last parent-owned Job
+handle, the contained child/tree is subject to kill-on-close even before parent continuation,
+resume or native permit. This is the selected design based on documented semantics, not an
+executed OS proof; later inert qualification must verify the actual failure windows below.
 
 For the first future offline MF probe, propose a 20 s total wall-clock execution budget and
 3 s parent reap budget. These bound a diagnostic probe, not streaming or a DSP settling-time
@@ -71,6 +86,7 @@ an implicitly authorized sender. A later launch always has a new generation and 
 
 Microsoft references: [Job objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects),
 [process creation flags](https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags),
+[creation-time Job/handle attributes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute),
 [named-pipe security](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights).
 The ownership/timeout values and admission policy above are RoomFlow design choices, not OS guarantees.
 
@@ -130,9 +146,15 @@ resource caps reviewed with its implementation; this ADR does not invent passing
 
 Before any native MF activation, independently qualify parent timeout/containment using a small
 reviewed inert helper mode: stuck bootstrap/control reply, cancellation ignored, crash, descendant
-process, partial launch failure, parent crash and cleanup timeout. Those helpers are NOT run in
-this assignment. Observe actual exit/Job emptiness and no stale parallel child. Passing managed
-fakes below does not close that OS prerequisite.
+process, attribute/creation/containment failures, partial launch failure and cleanup timeout.
+Fault-inject parent death DURING creation, immediately AFTER creation BEFORE parent continuation,
+BEFORE resume and BEFORE native permit. Verify creation-time association and actual child/tree
+exit, Job emptiness where the Job remains observable, and absence of any stale suspended or
+parallel child. The fault harness must not retain another Job handle that would defeat last-
+handle kill-on-close. Unsupported attributes, nesting/containment failure or invalid inheritance
+must fail closed with no create-then-assign fallback. Those helpers are NOT run in this assignment.
+These are future actual OS qualification cases; analytical traces and passing managed fakes below
+do not close that prerequisite.
 
 Primary format references: [Microsoft AAC encoder](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder),
 [MFT processing](https://learn.microsoft.com/en-us/windows/win32/medfound/basic-mft-processing-model),
