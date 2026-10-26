@@ -135,6 +135,14 @@ public static class WindowsContainmentNative
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool TerminateObserved(SafeFileHandle process, uint code);
 
+    // Only called with the original process handle retained from THIS successful suspended CreateProcess return.
+    // No PID lookup, new handle/access request, assignment fallback or helper execution.
+    internal static bool TerminateReturnedSuspendedProcess(SafeFileHandle returnedProcess, out int error)
+    {
+        bool result = TerminateObserved(returnedProcess, 0x504f33);
+        error = result ? 0 : Marshal.GetLastWin32Error(); return result;
+    }
+
     public static void TerminateCurrentProcess(uint code) => Check(TerminateSelf(-1, code));
 
     // Negative test setup ONLY: associate this disposable OWNER, never the helper,

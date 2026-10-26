@@ -37,14 +37,7 @@ public static class ContainmentCaseOracle
             ContainmentCase.ChildCrash or ContainmentCase.MalformedControl or ContainmentCase.WrongNonce or
                 ContainmentCase.WrongRequest or ContainmentCase.WrongPid or ContainmentCase.PeerPidMismatch or ContainmentCase.PeerSessionMismatch =>
                 RootProtocolOracle.Expected(fault, r, expectedImage, expectedSha256),
-            ContainmentCase.AttributeFailure => initialization && r.Stage == "Attributes" && r.LaunchFault == LaunchFault.UnknownAttribute && r.NativeError == 87 &&
-                r.FailureReason == HelperRejectionReason.UnknownCreationAttributeRejected,
-            ContainmentCase.InheritanceFailure => initialization && r.Stage == "Attributes" && r.LaunchFault == LaunchFault.InvalidInheritedHandle &&
-                r.FailureReason == HelperRejectionReason.InvalidInheritedHandleList && r.NativeError == 0,
-            ContainmentCase.CreateFailure => initialization && r.Stage == "CreateProcess" && r.LaunchFault == LaunchFault.MissingWorkingDirectory &&
-                r.NativeError is 3 or 267 && r.FailureReason == HelperRejectionReason.MissingWorkingDirectoryRejected,
-            ContainmentCase.ContainmentFailure => initialization && r.Stage == "CreateProcess" && r.LaunchFault == LaunchFault.InvalidJobHandle &&
-                r.NativeError is 6 or 87 && r.FailureReason == HelperRejectionReason.JobListRejected,
+            ContainmentCase.AttributeFailure or ContainmentCase.InheritanceFailure or ContainmentCase.CreateFailure or ContainmentCase.ContainmentFailure => InitializationOracle.Expected(fault, r),
             ContainmentCase.NestingFailure => initialization && r.Stage == "CreateProcess" && r.LaunchFault == LaunchFault.RestrictedHostNesting &&
                 r.NativeError == 5 && r.FailureReason == HelperRejectionReason.RestrictedNestingRejected && restrictedHostReady,
             ContainmentCase.AclMismatch => created && r.Stage == "PipePeer" && r.DeadlineExpired &&

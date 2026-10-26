@@ -45,6 +45,13 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     private RootFaultEntry? _protocolEntry;
     private RootFaultObservation? _protocolObservation;
     private long _helloWriteStartedAt, _helloWrittenAt;
+    private InitializationStart? _initializationStart;
+    public InitializationFault? InitializationFault { get; private set; }
+    private bool _unexpectedReturned;
+    private int _returnedTerminationAttempted, _returnedTerminationError, _returnedTerminationCompleted;
+    private bool? _returnedTerminationSucceeded;
+    private InertProcessIdentity? _unexpectedIdentity;
+    private bool? _unexpectedMembership;
     public TimeSpan RemainingReapBudget => _stopState?.First is not { } first ? TimeSpan.FromSeconds(3) :
         TimeSpan.FromSeconds(3) - Stopwatch.GetElapsedTime(first.Timestamp);
     public bool ExpectedBlockedStop => _case == ContainmentCase.Cancellation
@@ -105,6 +112,11 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                 throw new ProcessAccountingRejectedException(new(AccountingReason.WrongRun, AccountingStatus.Incomplete, AccountingPhase.Initialization));
             _accounting.CaptureAndCoverAsync("baseline", Lifetime).GetAwaiter().GetResult();
         }
+        if (ContainmentCasePolicy.IsInitialization(_case))
+        {
+            _initializationStart = new(_accounting!.Binding, _armedAt, _stopState!.WorkDueAt);
+            _accounting.RecordInitializationStart(_initializationStart);
+        }
         LaunchFault = _case switch
         {
             ContainmentCase.AttributeFailure => LaunchFault.UnknownAttribute,
@@ -116,7 +128,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
         };
         var launch = new InertLaunchDescriptor(InertLaunchContract.Arguments(_ownerIdentity), _job.DangerousGetHandle(), _parent.DangerousGetHandle());
         if (!InertLaunchContract.Valid(launch.Arguments, _ownerIdentity)) throw new InvalidDataException("Launch profile rejected.");
-        using var attributes = new CreationAttributes(_job, _parent, _case, launch);
+        using var attributes = new CreationAttributes(_job, _parent, _case, launch, RecordInitializationFault);
         _inheritanceVerified = true; // Constructor checked actual Job/parent handle flags and exact list.
         string tmp = Path.Combine(evidenceDirectory, "tmp"); Directory.CreateDirectory(tmp);
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -142,7 +154,10 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             long creationStartedAt = Stopwatch.GetTimestamp();
             bool created = CreateProcessW(_package.ExecutablePath, command, 0, 0, true,
                 launch.Arguments.CreationFlags, block, cwd, ref startup, out var info);
+            int creationError = created ? 0 : Marshal.GetLastWin32Error(); // Capture before any intervening operation.
             long creationReturnedAt = Stopwatch.GetTimestamp();
+            if (ContainmentCasePolicy.IsInitialization(_case))
+                RecordInitializationFault(InitializationSite.CreateProcess, creationError, created, creationStartedAt, creationReturnedAt);
             if (!created)
             {
                 var reason = _case switch
@@ -152,9 +167,31 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                     ContainmentCase.NestingFailure => HelperRejectionReason.RestrictedNestingRejected,
                     _ => HelperRejectionReason.NativeInitializationFailed
                 };
-                throw new HelperRejectionException(reason, Marshal.GetLastWin32Error());
+                throw new HelperRejectionException(reason, creationError);
             } // No CreateProcess or create-then-assign fallback.
             _process = new SafeFileHandle(info.Process, true); _thread = new SafeFileHandle(info.Thread, true);
+            if (ContainmentCasePolicy.IsInitialization(_case))
+            {
+                // TRUE authenticates handle origin, never Job membership. Publish before metadata queries.
+                _unexpectedReturned = InitializationOracle.RequiresOwnedReturnedCleanup(InitializationFault);
+                ProcessId = checked((int)info.ProcessId);
+                if (_stopState?.First is not null) KillUnexpectedReturned();
+                try
+                {
+                    ProcessCreationTime = CreationTime(_process);
+                    if (GetProcessId(_process) != info.ProcessId || ProcessCreationTime <= 0 || ImagePath(_process) != _package.ExecutablePath)
+                        throw new ProcessAccountingRejectedException(new(AccountingReason.IdentityMismatch, AccountingStatus.Incomplete, AccountingPhase.Initialization));
+                    _unexpectedIdentity = new(ProcessId, ProcessCreationTime);
+                    Check(IsProcessInJob(_process, _job, out bool membership)); _unexpectedMembership = membership;
+                    if (_unexpectedIdentity is not null) _accounting!.Root = _unexpectedIdentity;
+                }
+                finally
+                {
+                    Stop(StopTrigger.ExplicitStop);
+                    KillUnexpectedReturned(); // Also covers an earlier watchdog win before handle publication.
+                }
+                throw new HelperRejectionException(HelperRejectionReason.ExpectedFaultNotInstalled);
+            }
             ProcessId = checked((int)info.ProcessId);
             Stage = "Containment";
             ProcessCreationTime = CreationTime(_process);
@@ -185,6 +222,24 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             Emit("resumed", [new(ProcessId, ProcessCreationTime)]);
         }
         finally { Marshal.FreeHGlobal(block); GC.KeepAlive(_job); GC.KeepAlive(_parent); }
+    }
+
+    private void RecordInitializationFault(InitializationSite site, int error, bool success, long started, long returned)
+    {
+        if (!ContainmentCasePolicy.IsInitialization(_case) || _accounting is null) return;
+        InitializationFault = InitializationOracle.Observe(_accounting.Binding, _case, site, LaunchFault, error, success, started, returned);
+    }
+    public Task CaptureInitializationPostRejectionAsync() => _accounting!.CaptureAndCoverAsync("post-rejection", Lifetime);
+    private void KillUnexpectedReturned()
+    {
+        if (!_unexpectedReturned || _process is null || _process.IsInvalid || _process.IsClosed ||
+            Interlocked.CompareExchange(ref _returnedTerminationAttempted, 1, 0) != 0) return;
+        try
+        {
+            _returnedTerminationSucceeded = TerminateReturnedSuspendedProcess(_process, out _returnedTerminationError);
+            if (_returnedTerminationError != 0 && KillError == 0) KillError = _returnedTerminationError;
+        }
+        finally { Volatile.Write(ref _returnedTerminationCompleted, 1); }
     }
 
     public Task<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, CancellationToken token)
@@ -331,7 +386,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
         Interlocked.Exchange(ref _terminationAt, _stopState.First!.Timestamp);
         DeadlineExpired = trigger == StopTrigger.WorkDeadline;
         _terminate.Set();
-        KillOwnedJob(); // No JSON, acknowledgement or worker dependency on this path.
+        KillOwnedJob(); KillUnexpectedReturned(); // No JSON, acknowledgement or worker dependency on this path.
         _ = _lifetime.CancelAsync();
         try { _pipe?.Dispose(); } catch (IOException) { }
     }
@@ -359,6 +414,11 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             _cancelInjection = null;
             timerDrainedAt = Stopwatch.GetTimestamp();
         }
+        if (_unexpectedReturned)
+        {
+            while (Volatile.Read(ref _returnedTerminationCompleted) == 0) await Task.Delay(1, token).ConfigureAwait(false);
+            if (_returnedTerminationSucceeded != true) throw new IOException("Owned returned-process termination was not confirmed.");
+        }
         if (KillError != 0) throw new InvalidDataException("Job termination could not be confirmed.");
         if (_process is not null)
         {
@@ -383,6 +443,14 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             }
             var stop = _stopState!.Trace(_accounting.Binding, null, _terminationLatch!.Read(), ioDrainedAt, timerDrainedAt);
             _accounting.RecordProtocolControl(new(_accounting.Binding, stop, _helloWriteStartedAt, _helloWrittenAt, _protocolEntry, _protocolObservation));
+        }
+        if (_accounting is not null && ContainmentCasePolicy.IsInitialization(_case) && _initializationStart is not null)
+        {
+            ReturnedProcessCleanup? unexpected = _unexpectedReturned ? new(true, true, _unexpectedIdentity, _unexpectedMembership,
+                _returnedTerminationAttempted != 0, _returnedTerminationError, _process is not null && WaitForSingleObject(_process, 0) == 0, ActualExitCode, _returnedTerminationSucceeded) : null;
+            _accounting.RecordInitialization(new(_initializationStart, InitializationFault,
+                _stopState!.Trace(_accounting.Binding, null, _terminationLatch!.Read(), ioDrainedAt, timerDrainedAt),
+                ProcessId == 0 && _process is null && _thread is null, unexpected));
         }
         if (_accounting is not null)
             await _accounting.CompleteCleanupAsync(true, () =>
@@ -432,7 +500,8 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     {
         public nint Pointer { get; private set; }
         private nint _jobs, _handles; private bool _initialized;
-        public CreationAttributes(SafeFileHandle job, SafeFileHandle parent, ContainmentCase fault, InertLaunchDescriptor launch)
+        public CreationAttributes(SafeFileHandle job, SafeFileHandle parent, ContainmentCase fault, InertLaunchDescriptor launch,
+            Action<InitializationSite, int, bool, long, long> observed)
         {
             try
             {
@@ -451,11 +520,19 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                 Marshal.WriteIntPtr(_jobs, jobValue);
                 Marshal.WriteIntPtr(_handles, fault == ContainmentCase.InheritanceFailure ? 0 : launch.ParentHandle);
                 if (Marshal.ReadIntPtr(_handles) != parent.DangerousGetHandle())
+                {
+                    long tick = Stopwatch.GetTimestamp(); observed(InitializationSite.ManagedHandleListGuard, 0, false, tick, tick);
                     throw new HelperRejectionException(HelperRejectionReason.InvalidInheritedHandleList);
+                }
                 nuint attribute = fault == ContainmentCase.AttributeFailure ? unchecked((nuint)0x7fffffff) : JobList;
+                long updateStarted = Stopwatch.GetTimestamp();
                 bool accepted = UpdateProcThreadAttribute(Pointer, 0, attribute, _jobs, (nuint)IntPtr.Size, 0, 0);
-                if (!accepted && fault == ContainmentCase.AttributeFailure)
-                    throw new HelperRejectionException(HelperRejectionReason.UnknownCreationAttributeRejected, Marshal.GetLastWin32Error());
+                int updateError = accepted ? 0 : Marshal.GetLastWin32Error();
+                if (fault == ContainmentCase.AttributeFailure)
+                {
+                    observed(InitializationSite.UnknownAttributeUpdate, updateError, accepted, updateStarted, Stopwatch.GetTimestamp());
+                    throw new HelperRejectionException(accepted ? HelperRejectionReason.ExpectedFaultNotInstalled : HelperRejectionReason.UnknownCreationAttributeRejected, updateError);
+                }
                 Check(accepted);
                 Check(UpdateProcThreadAttribute(Pointer, 0, HandleList, _handles, (nuint)IntPtr.Size, 0, 0));
             }

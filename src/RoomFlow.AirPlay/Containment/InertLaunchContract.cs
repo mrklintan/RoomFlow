@@ -29,7 +29,7 @@ public static class InertLaunchContract
         receipt.BeforeResumeAt >= receipt.RetainedAt && receipt.BeforeResumeAt <= beforeResumeSnapshotAt;
 }
 
-public enum AccountingPhase { None, Initialization, Baseline, AfterCreation, BeforeResume, PreInspect, PostInspect, PreStop, Final, ResourceRelease }
+public enum AccountingPhase { None, Initialization, Baseline, AfterCreation, BeforeResume, PreInspect, PostInspect, PreStop, Final, ResourceRelease, PostRejection }
 public sealed record AccountingRejection(AccountingReason Reason, AccountingStatus Status, AccountingPhase Phase, int NativeError = 0);
 public sealed class ProcessAccountingRejectedException : IOException
 {

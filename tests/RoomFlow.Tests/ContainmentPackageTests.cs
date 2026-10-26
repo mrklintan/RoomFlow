@@ -105,6 +105,9 @@ public sealed class ContainmentPackageTests
     [InlineData(5, 2, "Inspection.RootHelperOnly.v1")]
     [InlineData(6, 1, "Inspection.RootHelperOnly.v1")]
     [InlineData(6, 2, "Inspection.AllowAuxiliary.v1")]
+    [InlineData(6, 2, "Inspection.RootHelperOnly.v1")]
+    [InlineData(7, 1, "Inspection.RootHelperOnly.v1")]
+    [InlineData(7, 2, "Inspection.AllowAuxiliary.v1")]
     public void LegacyOrUnknownAccountingPolicyCannotBeActivated(int version, int schema, string policy)
     {
         using var fixture = new BundleFixture();
@@ -161,7 +164,7 @@ public sealed class ContainmentPackageTests
     [InlineData("extra")]
     [InlineData("duplicate")]
     [InlineData("reordered")]
-    public void VersionSixRequiresExactCompiledCasePolicies(string change)
+    public void VersionSevenRequiresExactCompiledCasePolicies(string change)
     {
         using var fixture = new BundleFixture(); var policies = fixture.Manifest.CasePolicies!;
         fixture.ReplaceManifest(fixture.Manifest with { CasePolicies = change switch
@@ -195,7 +198,7 @@ public sealed class ContainmentPackageTests
             foreach (string name in names) File.WriteAllText(Path.Combine(Bundle, name), "Synthetic file only. Never executed.");
             var files = names.Select(n => new ContainmentFile(n, new FileInfo(Path.Combine(Bundle, n)).Length,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Bundle, n)))))).ToArray();
-            Manifest = new(6, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 2, ProcessAccountingContract.Policy,
+            Manifest = new(7, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 2, ProcessAccountingContract.Policy,
                 InertLaunchContract.Profile, InertLaunchContract.CreationFlags, InertLaunchContract.Subsystem,
                 ContainmentCasePolicy.Cases.Select(ContainmentCasePolicy.For).ToArray()); ReplaceManifest(Manifest);
         }

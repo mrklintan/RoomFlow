@@ -64,6 +64,7 @@ public static class ProcessAccountingOracle
         if (result is null || result.Binding.Schema != ProcessAccountingContract.Schema || !ContainmentCasePolicy.ValidRequest(result.Binding.Request) ||
             result.Binding.Request.RunId == Guid.Empty || result.Binding.JobGeneration == Guid.Empty)
             return AccountingReason.MissingRecord;
+        if (result.Initialization is not null || ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(result.Binding.Request.Case))) return AccountingReason.MissingRecord;
         if (result.Binding.Request.Case == "Inspection" && (result.BlockedControl is not null || result.ProtocolControl is not null)) return AccountingReason.WrongRun;
         if (result.Snapshots.Length < 3 || !InertLaunchContract.Valid(result.Launch, result.Binding, root, image, hash, result.Snapshots[2].StartedAt))
             return AccountingReason.MissingRecord;

@@ -48,6 +48,14 @@ public sealed class ProcessAccountingCollector
     private InertLaunchReceipt? _launch;
     private BlockedControlTrace? _blockedControl;
     private RootProtocolTrace? _protocolControl;
+    private InitializationTrace? _initialization;
+    public void RecordInitializationStart(InitializationStart start) => WriteWork("initialization-start", start, AccountingPhase.Initialization);
+    public void RecordInitialization(InitializationTrace trace)
+    {
+        _initialization = trace;
+        if (trace.Fault is not null) WriteFinal("initialization-fault", trace.Fault);
+        WriteFinal("initialization-transition", trace);
+    }
     public void RecordProtocolControl(RootProtocolTrace trace)
     {
         _protocolControl = trace;
@@ -92,6 +100,9 @@ public sealed class ProcessAccountingCollector
         _snapshots.Add(snapshot);
         var failure = ProcessAccountingClassification.Snapshot(snapshot, _phase);
         if (failure is not null) Fail(failure);
+        if (Enum.TryParse<ContainmentCase>(Binding.Request.Case, out var value) && ContainmentCasePolicy.IsInitialization(value) &&
+            (snapshot.Before.TotalProcesses != 0 || snapshot.After.TotalProcesses != 0 || snapshot.Members.Length != 0 || snapshot.Ledger.Length != 0))
+            Fail(AccountingReason.LifetimeAccountingGap);
         WriteWork($"snapshot-{snapshot.Sequence:D2}", snapshot, _phase);
         CoverageReceipt? coverage = null;
         try
@@ -236,6 +247,11 @@ public sealed class ProcessAccountingCollector
     {
         _release = new(Binding, ipcDrained, _releasedAt > 0, true, true, Stopwatch.GetTimestamp());
         if (!WriteFinal("resource-release", _release, AccountingPhase.ResourceRelease)) _release = null;
+        if (_failure == AccountingReason.None && FinalAccountingRejection is null && ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(Binding.Request.Case)))
+        {
+            var reason = InitializationOracle.Qualify(RawResult(AccountingReason.None));
+            if (reason != AccountingReason.None) FinalFail(reason);
+        }
         // Only the otherwise complete positive path receives a final qualification failure here.
         // A prior protocol/accounting stop is not relabelled merely for its intentionally short prefix.
         if (_failure == AccountingReason.None && FinalAccountingRejection is null && _snapshots.Count == ContainmentCasePolicy.Phases(Binding.Request.Case).Length && Root is not null)
@@ -245,13 +261,15 @@ public sealed class ProcessAccountingCollector
         }
     }
     private ProcessAccountingResult RawResult(AccountingReason reason) => new(Binding, _snapshots.ToArray(), _coverage.ToArray(),
-        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason, _blockedControl, _protocolControl);
+        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason, _blockedControl, _protocolControl, _initialization);
     public ProcessAccountingResult Result()
     {
         var reason = _failure != AccountingReason.None ? _failure : FinalAccountingRejection?.Reason ?? AccountingReason.None;
         var result = RawResult(reason);
         if (reason == AccountingReason.None) reason = Root is not null ?
             ProcessAccountingOracle.Qualify(result, Root, _package.ExecutablePath, RootFile().Sha256) : AccountingReason.MissingRecord;
+        if (_failure == AccountingReason.None && FinalAccountingRejection is null && ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(Binding.Request.Case)))
+            reason = InitializationOracle.Qualify(result);
         return result with { Status = reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), Reason = reason };
     }
     private static AccountingStatus Status(AccountingReason reason) => reason is AccountingReason.UnexpectedMember or AccountingReason.UnknownRole ? AccountingStatus.Fail : AccountingStatus.Incomplete;
@@ -259,7 +277,7 @@ public sealed class ProcessAccountingCollector
     {
         "baseline" => AccountingPhase.Baseline, "after-creation" => AccountingPhase.AfterCreation,
         "before-resume" => AccountingPhase.BeforeResume, "pre-inspect" => AccountingPhase.PreInspect,
-        "post-inspect" => AccountingPhase.PostInspect, "pre-stop" => AccountingPhase.PreStop, _ => AccountingPhase.Final
+        "post-rejection" => AccountingPhase.PostRejection, "post-inspect" => AccountingPhase.PostInspect, "pre-stop" => AccountingPhase.PreStop, _ => AccountingPhase.Final
     };
     private void Fail(AccountingReason reason, int nativeError = 0)
     {

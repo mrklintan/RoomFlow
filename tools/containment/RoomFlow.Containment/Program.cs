@@ -40,7 +40,7 @@ internal static class Program
         string pipeName = args[1];
         if (!pipeName.StartsWith("RoomFlow-P03-", StringComparison.Ordinal) || pipeName.Length != 45) return 2;
         var fault = ContainmentArguments.ParseCase(args[4]);
-        if (!ContainmentCasePolicy.Allowed(fault)) return 2;
+        if (!ContainmentCasePolicy.Allowed(fault) || ContainmentCasePolicy.IsInitialization(fault)) return 2;
         using var parent = new SafeFileHandle(new nint(long.Parse(args[2], NumberStyles.HexNumber, CultureInfo.InvariantCulture)), true);
         uint parentPid = uint.Parse(args[3], CultureInfo.InvariantCulture);
         if (parent.IsInvalid || WindowsContainmentNative.GetProcessId(parent) != parentPid ||
@@ -317,9 +317,9 @@ internal static class Program
         if (File.Exists(resultPath) && new FileInfo(resultPath).Length <= 262144)
             result = JsonSerializer.Deserialize<ContainmentOwnerResult>(File.ReadAllBytes(resultPath), ObservationJson);
         string expectedHash = package.Manifest.Files.Single(file => file.Path == package.Manifest.Executable).Sha256;
-        bool exited = terminal is { OmissionCount: 0 } && terminal.Exits.Length > 0 && terminal.Exits.All(row =>
+        bool exited = terminal is { OmissionCount: 0 } && (ContainmentCasePolicy.IsInitialization(fault) ? terminal.Exits.Length == 0 : terminal.Exits.Length > 0) && terminal.Exits.All(row =>
             row.Wait == ProcessWaitState.Exited && row.ExitQuerySucceeded && row.Reason == AccountingReason.None);
-        bool launchRecordMatches = false;
+        bool launchRecordMatches = ContainmentCasePolicy.IsInitialization(fault) && result?.Accounting?.Launch is null && !File.Exists(Path.Combine(ownerDirectory, "launch.json"));
         string launchPath = Path.Combine(ownerDirectory, "launch.json");
         if (result?.Accounting?.Launch is not null && File.Exists(launchPath))
             launchRecordMatches = AccountingFiles.Read<InertLaunchReceipt>(launchPath) == result.Accounting.Launch;
@@ -358,6 +358,16 @@ internal static class Program
                 faultRecordsMatch = armsMatch && AccountingFiles.Read<RootProtocolTrace>(Path.Combine(ownerDirectory, "protocol-transition.json")) == protocol &&
                     AccountingFiles.Read<RootFaultEntry>(Path.Combine(ownerDirectory, "protocol-fault-entry.json")) == protocol.Entry &&
                     AccountingFiles.Read<RootFaultObservation>(Path.Combine(ownerDirectory, "protocol-fault-observation.json")) == protocol.Observation;
+            }
+            catch (Exception) { faultRecordsMatch = false; }
+        }
+        if (ContainmentCasePolicy.IsInitialization(fault) && result?.Accounting?.Initialization is { } init)
+        {
+            try
+            {
+                faultRecordsMatch = AccountingFiles.Read<InitializationStart>(Path.Combine(ownerDirectory, "initialization-start.json")) == init.Start &&
+                    AccountingFiles.Read<InitializationFault>(Path.Combine(ownerDirectory, "initialization-fault.json")) == init.Fault &&
+                    AccountingFiles.Read<InitializationTrace>(Path.Combine(ownerDirectory, "initialization-transition.json")) == init;
             }
             catch (Exception) { faultRecordsMatch = false; }
         }

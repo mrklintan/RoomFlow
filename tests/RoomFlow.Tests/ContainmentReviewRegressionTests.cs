@@ -119,6 +119,11 @@ public sealed class ContainmentReviewRegressionTests
                 ContainmentCase.ContainmentFailure => HelperRejectionReason.JobListRejected,
                 _ => HelperRejectionReason.RestrictedNestingRejected
             });
+        if (ContainmentCasePolicy.IsInitialization(fault))
+        {
+            r = InitializationRegressionTests.Good(fault);
+            r = r with { NativeError = error, Accounting = r.Accounting! with { Initialization = r.Accounting.Initialization! with { Fault = r.Accounting.Initialization.Fault! with { NativeError = error } } } };
+        }
         Assert.True(Accepts(fault, r));
         Assert.False(Accepts(fault, r with { Stage = "PipeAcl" }));
         Assert.False(Accepts(fault, r with { LaunchFault = LaunchFault.None }));

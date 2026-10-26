@@ -271,7 +271,7 @@ public sealed partial class ProcessAccountingRegressionTests
     {
         var expected = new[] { ContainmentCase.Inspection, ContainmentCase.Cancellation, ContainmentCase.Deadline,
             ContainmentCase.ChildCrash, ContainmentCase.MalformedControl, ContainmentCase.WrongNonce, ContainmentCase.WrongRequest,
-            ContainmentCase.WrongPid, ContainmentCase.PeerPidMismatch, ContainmentCase.PeerSessionMismatch };
+            ContainmentCase.WrongPid, ContainmentCase.PeerPidMismatch, ContainmentCase.PeerSessionMismatch, ContainmentCase.AttributeFailure, ContainmentCase.InheritanceFailure, ContainmentCase.CreateFailure, ContainmentCase.ContainmentFailure };
         Assert.Equal(expected.Order(), Enum.GetValues<ContainmentCase>().Where(ContainmentCasePolicy.Allowed).Order());
         var policies = expected.Select(ContainmentCasePolicy.For).ToArray();
         Assert.True(ContainmentCasePolicy.ValidManifestPolicies(policies));

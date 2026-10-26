@@ -56,6 +56,22 @@ public sealed class WindowsContainmentOwner
         }
         catch (Exception error)
         {
+            if (ContainmentCasePolicy.IsInitialization(fault))
+            {
+                var raw = InitializationOracle.FirstUnexpectedWork(error, _lease.WorkAccountingRejection, _lease.InitializationFault);
+                var initInitial = raw is null ? new HelperPreflightResult(HelperPreflightOutcome.Failed, false) : HelperPreflightSession.FromAccountingRejection(raw, false);
+                try { await _lease.CaptureInitializationPostRejectionAsync().ConfigureAwait(false); }
+                catch (ProcessAccountingRejectedException initRejected) { initInitial = HelperPreflightSession.ReconcileWork(initInitial, initRejected.Rejection); }
+                catch (Exception) { } // Missing/failed post observation cannot qualify; physical cleanup still runs.
+                var initClassified = await HelperPreflightSession.ReapInitializationAsync(_lease, _reservation, initInitial, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                var initCaptured = initClassified.PrimaryAccountingRejection;
+                var intended = _lease.InitializationFault;
+                var initReason = initCaptured is not null ? HelperRejectionReason.None : intended?.Reason ?? (error is HelperRejectionException original ? original.Reason : HelperRejectionReason.NativeInitializationFailed);
+                int native = initCaptured?.NativeError ?? intended?.NativeError ?? (error is HelperRejectionException initTyped ? initTyped.NativeError : error is Win32Exception initWin32 ? initWin32.NativeErrorCode : 0);
+                return Result(initCaptured is null ? "InitializationRejected" : "AccountingRejected", initClassified.Reaped,
+                    !initClassified.Reaped && _gate.IsOccupied, false, initReason, native, initCaptured, initClassified.SecondaryAccountingRejection)
+                    with { Stage = initCaptured is not null ? "Accounting" + initCaptured.Phase : _lease.Stage };
+            }
             string stage = _lease.Stage;
             var accounting = (error as ProcessAccountingRejectedException)?.Rejection;
             int nativeError = error is HelperRejectionException rejected ? rejected.NativeError : error is Win32Exception win32 ? win32.NativeErrorCode : 0;
