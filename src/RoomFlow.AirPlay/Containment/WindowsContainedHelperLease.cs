@@ -16,7 +16,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
 {
     private readonly PinnedContainmentPackage _package;
     private readonly ContainmentCase _case;
-    private readonly Action<string, int[]> _phase;
+    private readonly Action<ContainmentCheckpoint> _phase;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ManualResetEventSlim _terminate = new(), _shutdown = new();
     private SafeFileHandle? _job, _process, _thread, _parent;
@@ -28,6 +28,13 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
     private int _busy, _released;
     private bool _connected;
     private bool _treeReaped;
+    private bool _membershipVerified, _inheritanceVerified;
+    private TerminationLatch? _terminationLatch;
+    public HelperMilestone Milestones { get; private set; }
+    public int? ActualExitCode { get; private set; }
+    public long ProcessCreationTime { get; private set; }
+    public LaunchFault LaunchFault { get; private set; }
+    private InertProcessIdentity? _ownerIdentity;
     private long _armedAt, _terminationAt, _reapedAt;
     public int ProcessId { get; private set; }
     public bool DeadlineExpired { get; private set; }
@@ -41,15 +48,18 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
 
     // Allocation alone has no native side effect. Host reserves before Initialize.
     public WindowsContainedHelperLease(PinnedContainmentPackage package, ContainmentCase fault,
-        Action<string, int[]> phase) { _package = package; _case = fault; _phase = phase; }
+        Action<ContainmentCheckpoint> phase) { _package = package; _case = fault; _phase = phase; }
 
     public void Initialize(string evidenceDirectory, CancellationToken caller)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || IntPtr.Size != 8)
             throw new PlatformNotSupportedException("The containment package requires Windows 11 x64.");
+        if (_package.Manifest.WindowsBuild != Environment.OSVersion.VersionString)
+            throw new PlatformNotSupportedException("The Windows build does not match this reviewed package.");
         _job = CreateJobObjectW(0, null); Valid(_job);
         var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = JobFlags, ActiveProcesses = 2 }, JobMemory = 512u * 1024 * 1024 };
         Check(SetInformationJobObject(_job, 9, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()));
+        _terminationLatch = new TerminationLatch(Path.Combine(evidenceDirectory, "termination-latch.bin"), true);
         _caller = caller.Register(() => _terminate.Set());
         _armedAt = Stopwatch.GetTimestamp();
         _watchdog = new Thread(Watch) { IsBackground = true, Name = "RoomFlow inert helper deadline" };
@@ -70,7 +80,18 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
         finally { LocalFree(sd); }
         Stage = "Attributes";
         _parent = OpenProcess(QueryAndSynchronize, true, (uint)Environment.ProcessId); Valid(_parent);
+        _ownerIdentity = new(Environment.ProcessId, CreationTime(_parent));
+        LaunchFault = _case switch
+        {
+            ContainmentCase.AttributeFailure => LaunchFault.UnknownAttribute,
+            ContainmentCase.InheritanceFailure => LaunchFault.InvalidInheritedHandle,
+            ContainmentCase.CreateFailure => LaunchFault.MissingWorkingDirectory,
+            ContainmentCase.ContainmentFailure => LaunchFault.InvalidJobHandle,
+            ContainmentCase.NestingFailure => LaunchFault.RestrictedHostNesting,
+            _ => LaunchFault.None
+        };
         using var attributes = new CreationAttributes(_job, _parent, _case);
+        _inheritanceVerified = true; // Constructor checked actual Job/parent handle flags and exact list.
         string tmp = Path.Combine(evidenceDirectory, "tmp"); Directory.CreateDirectory(tmp);
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         string environment = string.Join('\0', new[] { "COMPlus_EnableDiagnostics=0", "DOTNET_EnableDiagnostics=0",
@@ -86,25 +107,38 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             var startup = new StartupInfoEx
             { Startup = new StartupInfo { Size = (uint)Marshal.SizeOf<StartupInfoEx>(), Flags = 1, ShowWindow = 0 }, Attributes = attributes.Pointer };
             caller.ThrowIfCancellationRequested(); Lifetime.ThrowIfCancellationRequested();
-            _phase("creation-call-enter", []);
+            Emit("creation-call-enter", []);
             Stage = "CreateProcess";
             string cwd = _case == ContainmentCase.CreateFailure ? Path.Combine(_package.DirectoryPath, "__must_not_exist__") : _package.DirectoryPath;
+            if (_case == ContainmentCase.CreateFailure && Directory.Exists(cwd)) throw new HelperRejectionException(HelperRejectionReason.ExpectedFaultNotInstalled);
             bool created = CreateProcessW(_package.ExecutablePath, command, 0, 0, true,
                 Suspended | ExtendedStartup | UnicodeEnvironment | NoWindow, block, cwd, ref startup, out var info);
-            Check(created); // No CreateProcess or create-then-assign fallback.
+            if (!created)
+            {
+                var reason = _case switch
+                {
+                    ContainmentCase.CreateFailure => HelperRejectionReason.MissingWorkingDirectoryRejected,
+                    ContainmentCase.ContainmentFailure => HelperRejectionReason.JobListRejected,
+                    ContainmentCase.NestingFailure => HelperRejectionReason.RestrictedNestingRejected,
+                    _ => HelperRejectionReason.NativeInitializationFailed
+                };
+                throw new HelperRejectionException(reason, Marshal.GetLastWin32Error());
+            } // No CreateProcess or create-then-assign fallback.
             _process = new SafeFileHandle(info.Process, true); _thread = new SafeFileHandle(info.Thread, true);
             ProcessId = checked((int)info.ProcessId);
             Stage = "Containment";
-            _phase("after-creation", [ProcessId]);
+            ProcessCreationTime = CreationTime(_process);
+            Emit("after-creation", [new(ProcessId, ProcessCreationTime)]);
             PauseAt(ContainmentCase.ParentDeathAfterCreation);
             Check(IsProcessInJob(_process, _job, out bool inside));
             if (!inside || !string.Equals(ImagePath(_process), _package.ExecutablePath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Created helper identity/containment mismatch.");
-            _phase("before-resume", [ProcessId]); PauseAt(ContainmentCase.ParentDeathBeforeResume);
+            _membershipVerified = true; // Actual IsProcessInJob and retained image check above succeeded.
+            Emit("before-resume", [new(ProcessId, ProcessCreationTime)]); PauseAt(ContainmentCase.ParentDeathBeforeResume);
             Stage = "Resume";
             caller.ThrowIfCancellationRequested(); Lifetime.ThrowIfCancellationRequested();
             if (ResumeThread(_thread) == uint.MaxValue) Check(false);
-            _phase("resumed", [ProcessId]);
+            Emit("resumed", [new(ProcessId, ProcessCreationTime)]);
         }
         finally { Marshal.FreeHGlobal(block); GC.KeepAlive(_job); GC.KeepAlive(_parent); }
     }
@@ -130,26 +164,45 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
                 Check(ProcessIdToSessionId((uint)Environment.ProcessId, out uint ourSession));
                 Check(ProcessIdToSessionId(pid, out uint peerSession));
                 if (_case == ContainmentCase.PeerSessionMismatch) ourSession++;
-                if (pid != expected || peerSession != ourSession || _process is null || GetProcessId(_process) != pid || WaitForSingleObject(_process, 0) != 258)
-                    throw new InvalidDataException("The pipe peer is not the owned same-session helper.");
-                string? peerSid = null;
-                pipe.RunAsClient(() => { using var identity = WindowsIdentity.GetCurrent(true); peerSid = identity?.User?.Value; });
-                using var current = WindowsIdentity.GetCurrent();
-                if (peerSid != current.User?.Value) throw new InvalidDataException("The pipe peer identity is invalid.");
+                if (pid != expected || _process is null || GetProcessId(_process) != pid || WaitForSingleObject(_process, 0) != 258)
+                    throw new HelperRejectionException(HelperRejectionReason.PeerPidMismatch);
+                if (peerSession != ourSession) throw new HelperRejectionException(HelperRejectionReason.PeerSessionMismatch);
+                Milestones |= HelperMilestone.PeerFactsChecked;
+                Stage = "AdmissionPrefix";
+                await ClientFirstAdmission.ReadThenVerifySidAsync(pipe, () =>
+                {
+                    Milestones |= HelperMilestone.ClientPrefixRead;
+                    Stage = "AdmissionSid";
+                    string? peerSid = null;
+                    try { pipe.RunAsClient(() => { using var identity = WindowsIdentity.GetCurrent(true); peerSid = identity?.User?.Value; }); }
+                    catch (Exception error)
+                    {
+                        int code = error is System.ComponentModel.Win32Exception native ? native.NativeErrorCode :
+                            (error.HResult & unchecked((int)0xffff0000)) == unchecked((int)0x80070000) ? error.HResult & 0xffff : 0;
+                        throw new HelperRejectionException(HelperRejectionReason.PeerSidUnavailable, code);
+                    }
+                    using var current = WindowsIdentity.GetCurrent();
+                    if (peerSid != current.User?.Value) throw new HelperRejectionException(HelperRejectionReason.PeerSidMismatch);
+                    Milestones |= HelperMilestone.SidVerified;
+                }, linked.Token).ConfigureAwait(false);
                 _connected = true;
             }
             Stage = "Control";
+            var packet = HelperControlPacket.Decode(request);
             await ControlFrame.WriteAsync(pipe, request, linked.Token).ConfigureAwait(false);
-            if (HelperControlPacket.Decode(request).Kind == HelperControlKind.Inspect)
+            Milestones |= packet.Kind == HelperControlKind.Hello ? HelperMilestone.HelloSent : HelperMilestone.InspectSent;
+            if (packet.Kind == HelperControlKind.Inspect)
             {
-                _phase("inspection-request", JobProcesses(_job!).Select(p => (int)p).ToArray());
+                Emit("inspection-request", DescribeJobChildren());
                 if (_case == ContainmentCase.Cancellation)
                     _cancelInjection = new Timer(_ => _terminate.Set(), null, 500, Timeout.Infinite);
             }
             var response = await ControlFrame.ReadAsync(pipe, linked.Token).ConfigureAwait(false);
-            if (HelperControlPacket.Decode(request).Kind == HelperControlKind.Inspect)
+            HelperReplyValidator.Validate(packet, HelperControlPacket.Decode(response));
+            Milestones |= packet.Kind == HelperControlKind.Hello ? HelperMilestone.HelloAccepted : HelperMilestone.InspectAccepted;
+            if (packet.Kind == HelperControlKind.Inspect)
             {
-                _phase("before-native-permit", JobProcesses(_job!).Select(p => (int)p).ToArray());
+                Emit("before-native-permit", DescribeJobChildren());
                 PauseAt(ContainmentCase.ParentDeathBeforeNativePermit); // No permit exists/sent.
             }
             return response;
@@ -177,6 +230,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
     private void KillOwnedJob()
     {
         Interlocked.CompareExchange(ref _terminationAt, Stopwatch.GetTimestamp(), 0);
+        _terminationLatch?.Mark(Interlocked.Read(ref _terminationAt)); // Publish BEFORE any termination call.
         if (_job is not null && !_job.IsInvalid && !_job.IsClosed)
             KillError = TerminateJobObject(_job, 0x504f33) ? 0 : Marshal.GetLastWin32Error();
     }
@@ -204,6 +258,13 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             _cancelInjection = null;
         }
         if (KillError != 0) throw new InvalidDataException("Job termination could not be confirmed.");
+        if (_process is not null)
+        {
+            Check(GetExitCodeProcess(_process, out uint exit));
+            if (exit == 259) throw new InvalidDataException("Root exit was not established.");
+            ActualExitCode = unchecked((int)exit);
+            Milestones |= HelperMilestone.RootExited;
+        }
         _treeReaped = true;
         _reapedAt = Stopwatch.GetTimestamp();
     }
@@ -216,7 +277,27 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
         if (_watchdog is not null && !_watchdog.Join(1000)) { Volatile.Write(ref _released, 0); throw new IOException("The helper watchdog did not exit."); }
         _caller.Dispose(); _cancelInjection?.Dispose(); _pipe?.Dispose(); _thread?.Dispose(); _process?.Dispose(); _parent?.Dispose(); _job?.Dispose();
         _shutdown.Dispose(); _terminate.Dispose(); _lifetime.Dispose();
+        _terminationLatch?.Dispose();
         _package.Dispose();
+    }
+
+    private void Emit(string name, InertProcessIdentity[] children)
+    {
+        _phase(new(name, _ownerIdentity ?? throw new InvalidOperationException("Missing owner identity."),
+            children, Stopwatch.GetTimestamp(), _armedAt, Interlocked.Read(ref _terminationAt), _terminate.IsSet, DeadlineExpired,
+            PreResumeMembershipVerified: _membershipVerified, JobOwnerHandleNonInheritable: _inheritanceVerified, InheritedParentHandleVerified: _inheritanceVerified));
+    }
+
+    private InertProcessIdentity[] DescribeJobChildren()
+    {
+        return JobProcesses(_job!).Select(pid =>
+        {
+            if (pid == ProcessId) return new InertProcessIdentity(ProcessId, ProcessCreationTime);
+            using var handle = OpenProcess(QueryAndSynchronize, false, pid); Valid(handle);
+            Check(IsProcessInJob(handle, _job!, out bool inside));
+            if (!inside) throw new InvalidDataException("Checkpoint child is not owned by the Job.");
+            return new InertProcessIdentity(checked((int)pid), CreationTime(handle));
+        }).ToArray();
     }
 
     private sealed class CreationAttributes : IDisposable
@@ -238,9 +319,13 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
                 nint jobValue = fault == ContainmentCase.ContainmentFailure ? 1 : job.DangerousGetHandle();
                 Marshal.WriteIntPtr(_jobs, jobValue);
                 Marshal.WriteIntPtr(_handles, fault == ContainmentCase.InheritanceFailure ? 0 : parent.DangerousGetHandle());
-                if (Marshal.ReadIntPtr(_handles) != parent.DangerousGetHandle()) throw new InvalidDataException("The inherited handle list is not the admitted list.");
+                if (Marshal.ReadIntPtr(_handles) != parent.DangerousGetHandle())
+                    throw new HelperRejectionException(HelperRejectionReason.InvalidInheritedHandleList);
                 nuint attribute = fault == ContainmentCase.AttributeFailure ? unchecked((nuint)0x7fffffff) : JobList;
-                Check(UpdateProcThreadAttribute(Pointer, 0, attribute, _jobs, (nuint)IntPtr.Size, 0, 0));
+                bool accepted = UpdateProcThreadAttribute(Pointer, 0, attribute, _jobs, (nuint)IntPtr.Size, 0, 0);
+                if (!accepted && fault == ContainmentCase.AttributeFailure)
+                    throw new HelperRejectionException(HelperRejectionReason.UnknownCreationAttributeRejected, Marshal.GetLastWin32Error());
+                Check(accepted);
                 Check(UpdateProcThreadAttribute(Pointer, 0, HandleList, _handles, (nuint)IntPtr.Size, 0, 0));
             }
             catch { Dispose(); throw; }

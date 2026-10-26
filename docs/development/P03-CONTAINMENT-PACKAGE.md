@@ -10,7 +10,9 @@ EXECUTION in this delivery.** This candidate needs independent exact-source/pack
 and a subsequent specific conductor execution assignment. The execution flag below records
 operator intent; it is not a substitute for that human/workflow authority. No COM/MF/codec,
 capture, network/device/audio, routing or native permit exists in the inert executable.
-The app's composition/unavailable engine/capabilities remain unchanged.
+The app's composition/unavailable engine/capabilities remain unchanged. R02–R04 corrections
+are submitted for independent re-review; the allowed OS case set remains EMPTY. See the explicitly
+[proposed evidence-sufficiency basis](P03-CONTAINMENT-EVIDENCE-BASIS.md), which is not accepted yet.
 
 ## Components and ownership
 
@@ -33,8 +35,10 @@ The app's composition/unavailable engine/capabilities remain unchanged.
   JSON vocabulary/depth/version/identity checks. One outstanding request, no waiting command
   queue. Pipe has explicit current-user DACL, remote-client rejection, one instance and overlapped
   I/O. Before packets, verify OS peer PID against retained live process, same Windows session
-  and impersonated user SID. Helper verifies server PID against its inherited retained live
-  parent handle. Fresh nonce travels inside the verified pipe, never command line or logs.
+  and impersonated user SID. Helper first verifies the server against its inherited retained
+  live parent, writes a fixed bounded PUBLIC admission prefix, and waits. Server reads that
+  prefix BEFORE calling RunAsClient; SID failure is propagated, never ignored. Only after SID
+  verification does Hello expose a fresh nonce inside the verified pipe, never command line/logs.
 - Helper only echoes Hello and acknowledges Inspect. It never sends or accepts a native/audio
   permit. Fault modes deliberately stall, alter a packet, exit or start one inert child in its
   inherited Job. Parent/descendant launches are hidden. The caller environment is allowlisted;
@@ -53,7 +57,7 @@ research pins/notices, root-license status and personal/private scope remain unc
 | Reap / explicit fault retry | 3 seconds each, at most one explicit fault-case retry; no replacement launch. |
 | Disposable owner failsafe | 30 seconds, terminates ONLY itself; closing its Job handle is last-resort containment, never relabelled confirmed reap. |
 | Observer | 35 seconds plus <=5 s owner wait and <=3 s process observation; serialize observers with an exclusive artifacts lock. |
-| Parent-death checkpoint | Retain expected live process(es), observe marker within 500 ms, kill only the retained owner, observe child exit within 3 s. |
+| Parent-death checkpoint | Exact checkpoint/retained PID+creation-time set; all waits Alive with <=25 ms from each sample through kill-call return, marker age<=500 ms, <=19 s from Job arming /<=29 s from owner start. Zero stop-latch before AND after death; required exits within3 s of kill request. |
 | Owned Job | <=2 processes, <=512 MiB Job memory, no breakaway flags; no CPU limit substituted for wall time. |
 | Payload | <=512 files /512 MiB total; manifest <=128 KiB, bounded enumeration <=1024 entries. |
 | Pipe | One local instance, 8192-byte input/output buffers, <=4096-byte JSON frame, depth<=4, one outstanding request. |
@@ -78,8 +82,9 @@ the launcher/CLI. The second command only restores/publishes and hashes files; i
 invoke the package or even `--help`. Existing package paths are immutable, never overwritten.
 
 Output: `artifacts/run/containment/<full-SHA>/win-x64/containment-manifest.json`, exact manifest
-hash/source/file receipts in `artifacts/latest-containment-package.json` and the external work
-note. The actual current source SHA, manifest hash, payload path and exact ready-to-copy case
+hash/source/file receipts in `artifacts/latest-containment-package.json` and the metadata work
+note. Manifest v2 also pins the actual Windows build string; observer/owner reject another build
+before launch. Existing5c payload is preserved; this correction produces a new source-bound path. The actual current source SHA, manifest hash, payload path and exact ready-to-copy case
 commands are in that work note's package index. Do not substitute an unreviewed rebuilt bundle.
 
 ## Later execution — forbidden until accepted and specifically assigned
@@ -108,32 +113,31 @@ recorded stage/native error boundary; an unrelated setup failure is not PASS. Th
 | Inspection | Hello+Inspect only; Inspected; unconditional Job termination/confirmed empty tree and handles closed. |
 | Deadline | Helper ignores control/cancel after Inspect; independent parent deadline/recorded timing bounds above; forced Job exit. |
 | Cancellation | After Inspect, 500 ms injected cancellation; child ignores it; parent stops/reaps without waiting for child cooperation; not a deadline result. |
-| MalformedControl | Invalid UTF-8 framed reply; ProtocolRejected, no second operation/fallback. |
-| WrongNonce / WrongRequest / WrongPid | Real helper changes one reply field; ProtocolRejected before Inspect. |
-| PeerPidMismatch / PeerSessionMismatch | Obtain actual OS peer facts, deliberately mismatch expected admission; reject before sending packets. This does not claim a second user's/session's process was run. |
-| AclMismatch | Negative pipe DACL allows SYSTEM instead of the ordinary user; no Inspect. Require PipeAcl access-denied or PipePeer timeout. Running as SYSTEM cannot qualify this case. Other user/session/remote ACL penetration remains a later explicitly authorized environment test, not inferred here. |
-| ChildCrash | Inert helper exits17 on Inspect; Failed plus complete cleanup, no retry. |
+| MalformedControl | Actual peer/prefix/SID admission and HelloSent; ProtocolRejected/InvalidControlFrame at Control before HelloAccepted/Inspect. |
+| WrongNonce / WrongRequest / WrongPid | Actual admission and HelloSent; matching ReplyNonceMismatch/ReplyRequestMismatch/ReplyProcessMismatch at Control before HelloAccepted/Inspect. Generic ProtocolRejected or peer failure does not qualify. |
+| PeerPidMismatch / PeerSessionMismatch | Obtain actual OS peer facts, reject with exact PeerPidMismatch/PeerSessionMismatch at PipePeer before admission/Hello. This does not claim a second user's/session's process was run. |
+| AclMismatch | Negative DACL allows SYSTEM instead of ordinary user. The real helper must encounter UnauthorizedAccessException specifically at client Connect and exit23; retained actual exit23, PipePeer deadline with no admission/Hello/Inspect are required. Server setup failure/impersonation error or another exit cannot pass. Running as SYSTEM cannot qualify this case. Other-account/session/remote penetration is not inferred. |
+| ChildCrash | All admission+validated Hello+InspectSent milestones; Failed/PeerExited at Control; actual exit17 queried from the retained root identity after signalled exit. No Inspect, another code or generic Failed cannot pass. |
 | Descendant | One hidden finite leaf; actual Job inventory contains two processes before teardown, then root signalled and Job empty. |
-| AttributeFailure | Invalid creation attribute rejected at Attributes with actual native error; no helper success/fallback. |
-| CreateFailure | Nonexistent working directory inside the package tree; CreateProcess-stage native failure; no fallback. |
-| ContainmentFailure | Invalid Job handle in creation list; CreateProcess-stage native rejection; no uncontained fallback. |
-| NestingFailure | Disposable OWNER first joins a UI-limited host Job, then attempts genuine helper Job-list creation. Require host-setup marker and CreateProcess native rejection with no created helper. The only separate AssignProcessToJobObject call is THIS OWNER test setup, never helper fallback. Unexpected success/setup failure is not PASS. |
-| InheritanceFailure | Corrupt the separate allowed inherited-handle list; fail before creation at Attributes, without passing an unapproved handle. |
-| HashMismatch | Valid admission establishes output scope, then wrong manifest pin must be rejected before any helper creation. |
+| AttributeFailure | Installed unknown attribute rejected at its UpdateProcThreadAttribute boundary: Attributes/UnknownCreationAttributeRejected/native87, no created helper or admission. |
+| CreateFailure | Confirm missing working directory inside package; CreateProcess/MissingWorkingDirectoryRejected/native3 or267, no helper. An existing fault directory or unrelated error cannot qualify. |
+| ContainmentFailure | Installed invalid Job handle: CreateProcess/JobListRejected/native6 or87 with no created helper, no fallback. |
+| NestingFailure | Actual UI-restricted host setup then genuine Job-list creation: require setup marker, CreateProcess/RestrictedNestingRejected/native5, no created helper/admission. Separate AssignProcessToJobObject is OWNER setup only, never helper fallback. Unrelated setup error is not PASS. |
+| InheritanceFailure | Installed invalid inherited list fails at Attributes/InvalidInheritedHandleList/native0 before any child; no unapproved handle passed. |
+| HashMismatch | Valid package gate establishes output scope, wrong manifest pin then yields PackageRejected/ManifestPinMismatch with zero helper identity/milestones. |
 | CleanupTimeout | Inject missing reap confirmation (explicitly a policy fault); retain slot and reject replacement, then one explicit retry verifies actual exit/Job empty. Not a claim that the OS actually hung. |
 | NoParallel | Attempt second reservation while child exists; rejected; first child completes inspection/stops; no extra helper. |
-| ParentDeathDuringCreation | Race owner death from pre-call marker. Record process handles/exit, but ALWAYS exit4 /INDETERMINATE_KERNEL_BOUNDARY; marker alone does not establish a kill while kernel creation was in flight. |
-| ParentDeathAfterCreation | Kill at first instrumented post-return checkpoint while helper is suspended. Record actual cleanup, but ALWAYS exit4 /INDETERMINATE_KERNEL_BOUNDARY for the literal zero-parent-instruction interval. This is not proof of a point before parent continuation. |
+| ParentDeathDuringCreation | Pre-call marker has no exact live child set and cannot admit a qualifying kill. Record no qualifying injection /INDETERMINATE_KERNEL_BOUNDARY, always exit4; do not claim an in-kernel injection. |
+| ParentDeathAfterCreation | An exact-live/latch-admitted post-return checkpoint can record limited cleanup, but ALWAYS exit4 /INDETERMINATE_KERNEL_BOUNDARY for the literal zero-parent-instruction interval. Missing/dead/stale set means no qualifying injection. |
 | ParentDeathBeforeResume | Retain suspended child, validate checkpoint age <=500 ms, kill only owner; child must exit within3s. No observer Job handle. |
 | ParentDeathBeforeNativePermit | Helper and leaf exist after Inspect, no permit ever exists; retain BOTH within500 ms checkpoint, kill owner and observe both exit within3s. No observer Job handle. |
 
-The two kernel-boundary cases are honest qualification gaps, not failures to be waived and
-not managed fakes masquerading as Windows evidence. To close their literal intervals, an
-independently reviewed supplementary OS trace/debug observation plan must correlate process
-creation/parent death and the creation call boundary on the actual Windows build. This package
-does not install/start a trace provider, driver, debugger or elevation workaround. Its race/
-checkpoint evidence may be collected later if assigned but cannot close those intervals or
-permit MF. No additional question/overnight pause is required just to review this source.
+The two literal intervals stay INDETERMINATE, not PASS. A separate PROPOSED evidence basis
+uses documented creation-time API semantics plus directly measurable invariants for independent
+sufficiency review; it changes the claim, not these case dispositions. No basis is self-accepted
+and no MF advancement follows. If that basis is insufficient and literal interval injection
+remains required, a more capable observation mechanism needs separate review before use. No
+invasive ETW/debugger/driver/install/elevation is assumed or authorized by this package.
 
 ## Evidence and cleanup
 
@@ -142,8 +146,14 @@ JSONs, actual monotonic ticks, local process identities, owner result and observ
 No nonce, SID, secret, control payload, raw LAN ID or audio is logged. A partial file is not a
 completed checkpoint. Existing output is never reused or overwritten.
 
-Observer retains only process handles from its own created owner and filtered same-image
-children, with creation times bounded by the retained parent's lifetime (PID reuse excluded).
+Observer retains process handles from its created owner and filtered same-image children,
+with creation times bounded by the retained parent's lifetime. Checkpoints carry exact expected
+PID+creation identities and measured membership/handle invariants; matching counts are insufficient.
+Immediately before a qualified owner kill, all exact required identities must return Alive in
+fresh samples and the phase/owner/deadline margins must hold. A file-backed monotonic latch is
+marked BEFORE every owner Job termination API; zero readings before AND after injected owner
+death exclude a prior/racing owner stop. Missing/unreadable/nonzero latch or failed wait rejects
+the observation. It is a read-only file mapping at the observer, not another Job handle.
 It never opens/duplicates the Job handle. Owner queries complete bounded Job inventory while
 it can still be observed; after parent death, retained-process exit and scoped process snapshots
 are observations, not a query of a destroyed unnamed Job. Lack of observation is INCOMPLETE,

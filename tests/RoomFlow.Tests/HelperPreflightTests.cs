@@ -88,7 +88,14 @@ public sealed class HelperPreflightTests
             _ => p with { Kind = HelperControlKind.Inspected }
         }).Encode()) };
         var result = await Create(lease, new()).RunAsync();
-        Assert.Equal(new(HelperPreflightOutcome.ProtocolRejected, true), result); Assert.Single(lease.Requests);
+        var reason = changed switch
+        {
+            "session" => HelperRejectionReason.ReplyNonceMismatch,
+            "request" => HelperRejectionReason.ReplyRequestMismatch,
+            "pid" => HelperRejectionReason.ReplyProcessMismatch,
+            _ => HelperRejectionReason.ReplyKindMismatch
+        };
+        Assert.Equal(new(HelperPreflightOutcome.ProtocolRejected, true, reason), result); Assert.Single(lease.Requests);
     }
 
     [Fact]

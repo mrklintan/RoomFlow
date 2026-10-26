@@ -25,7 +25,8 @@ public static class ControlFrame
             throw new InvalidDataException("Invalid control frame length.");
         byte[] payload = new byte[(int)length]; // Allocate only AFTER rejecting the length.
         await stream.ReadExactlyAsync(payload, token).ConfigureAwait(false);
-        _ = HelperControlPacket.Decode(payload);
+        try { _ = HelperControlPacket.Decode(payload); }
+        catch (InvalidDataException) { throw new HelperRejectionException(HelperRejectionReason.InvalidControlFrame); }
         return payload;
     }
 }

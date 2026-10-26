@@ -52,8 +52,8 @@ public sealed class ContainmentPackageTests
     {
         using var buffer = new MemoryStream(); byte[] bytes = Encoding.UTF8.GetBytes(json);
         await ControlFrame.WriteAsync(buffer, bytes, CancellationToken.None); buffer.Position = 0;
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ControlFrame.ReadAsync(buffer, CancellationToken.None));
-        Assert.Equal("Invalid helper control packet.", error.Message); Assert.Null(error.InnerException);
+        var error = await Assert.ThrowsAsync<HelperRejectionException>(() => ControlFrame.ReadAsync(buffer, CancellationToken.None));
+        Assert.Equal(HelperRejectionReason.InvalidControlFrame, error.Reason); Assert.Null(error.InnerException);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class ContainmentPackageTests
             foreach (string name in names) File.WriteAllText(Path.Combine(Bundle, name), "Synthetic file only. Never executed.");
             var files = names.Select(n => new ContainmentFile(n, new FileInfo(Path.Combine(Bundle, n)).Length,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Bundle, n)))))).ToArray();
-            Manifest = new(1, Source, Root, "RoomFlow.Containment.exe", files); ReplaceManifest(Manifest);
+            Manifest = new(2, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString); ReplaceManifest(Manifest);
         }
         public void ReplaceManifest(ContainmentManifest manifest)
         {

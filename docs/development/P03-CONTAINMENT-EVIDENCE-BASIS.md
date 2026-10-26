@@ -1,0 +1,87 @@
+# P03 containment evidence basis — PROPOSED, NOT ACCEPTED
+
+Requested in `P03-20261026T0951-5c3b499-conductor-R02-R04-correction.md` after the actual
+`P03-20261026T094712Z-5c3b499-pre-use-review.md` (SHA256
+`FFAB6F4411ACC36051A8C847AE16F0821AA44FF689AC85812CEF84740ECC0DEB`).
+
+This proposes what evidence could be sufficient for the inert containment prerequisite. It
+does not accept itself, authorize an OS case, close containment or permit MF. Source/package
+review, explicit independent sufficiency acceptance, a separate conductor execution assignment
+and actual acceptable results remain required. Current allowed OS case set is EMPTY.
+
+## Claim to submit for independent sufficiency review
+
+Propose relying on the documented creation-time Job-list API contract together with direct
+runtime checks of the invariants below on one exact Windows build/source/payload. This would
+support a bounded engineering decision to qualify the subsequent offline MF sandbox, without
+claiming observation/fault injection inside an arbitrary kernel instruction or the literal
+zero-parent-instruction interval. Reviewer must explicitly decide whether this evidence basis
+satisfies the accepted pre-use requirement before any MF advancement. No silent waiver.
+
+Windows documents `PROC_THREAD_ATTRIBUTE_JOB_LIST` as Job handles associated with the child
+through process-creation attributes. RoomFlow selects that mechanism with suspended extended
+startup and no create-then-assign fallback. This is an API-contract argument, not a measured
+guarantee about every internal abnormal-termination instruction. The two literal intervals
+remain INDETERMINATE, never PASS. If this revised claim is insufficient, containment stays open;
+any more capable observation mechanism needs its own proposal/review/assignment. No invasive
+ETW/debugger/driver, installation or elevation requirement is presumed.
+
+Primary API: [creation attributes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute),
+[Job limits/kill-on-close](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_limit_information).
+
+## Directly measurable invariants, not just green exit statuses
+
+| Invariant | Concrete evidence required from the corrected package |
+|---|---|
+| Exact environment | Manifest v2 pins full source, all immutable payload hashes and the actual Windows build string. Runtime rejects another build before owner/helper launch; results record actual build. No cross-build inference. |
+| Creation-time association | Independently inspected JOB_LIST attribute and required creation flags; real successful `CreateProcess` followed by retained process identity and actual `IsProcessInJob` before resume. `before-resume` checkpoint explicitly records verified membership, exact PID/creation-time and handle invariants. |
+| Job lifetime ownership | Actual Job handle inheritance flags checked noninheritable; separate inherited list exactly the retained query/synchronize parent handle, verified by the child. Observer has process handles and a read-only file mapping only, no Job owner handle. Job limits/breakaway configuration and no duplicate owner handle are reviewed with actual OS results. |
+| Authenticated bounded IPC | Real client-first fixed public prefix read before SID impersonation; successful OS live retained-PID/session/SID checks before any nonce; Hello then Inspect. Prefix/identity/impersonation failure is never accepted or ignored. Nonce/secret values are not logged. |
+| Intended failure cause | Shared pure oracle requires exact sanitized reason/stage/native error/installed fault and required milestones. Wrong-cause setup or peer failures cannot pass packet cases. ChildCrash requires real Inspect, actual retained exit17 and PeerExited; ACL negative requires actual client Connect denial exit23. |
+| Qualifying parent death | Exact checkpoint owner and expected child PID+creation identities; all required child waits return Alive immediately before injection, <=25 ms from every sample through kill-call return, phase age<=500 ms, >=1 s remaining to 20 s Job watchdog AND 30 s owner failsafe. Wait failure/missing/dead/stale/extra/mismatched identity is incomplete/failure. |
+| Exclude prior owner stop | Owner marks a monotonic file-backed termination latch BEFORE every owned Job termination call. Observer reads zero before and after injected owner death. A nonzero/missing/unreadable latch or a checkpoint already in termination/deadline cannot qualify. Coherence and ordering of this actual implementation are runtime qualification conditions, not established by pure data tests. |
+| Bounded post-kill observation | Retained exact required processes are observed Exited within3 s of the recorded kill request, not from a later reset clock. Record pre/post states/ticks, exact identities, owner-kill-injected flag, kill-request/kill-return ticks and both latch readings. Forced cleanup never changes failure to PASS. |
+| Fail closed and cleanup | Exact invalid-attribute/inheritance/working-directory/Job-list and incompatible-host-nesting faults fail at their intended API boundary with no fallback. Root/descendant exits, complete observable Job emptiness, bounded IPC disposal, no parallel replacement and explicit quarantined reap retry must be observed. |
+| Independent deadline | Dedicated parent watchdog stays runnable during intentionally blocked control/ignored cancellation; measured termination/reap within package bounds. Managed timeouts alone are not proof of killing a native process. |
+
+Source/model regression success only shows that the shared admission/oracle code rejects its
+counterexamples. It cannot prove actual impersonation, Windows containment, latch visibility,
+scheduling, native exit or hardware behavior. The corrected package is not executed now.
+
+## Limits on interpreting the two literal kernel cases
+
+`ParentDeathDuringCreation` has only a pre-call marker with no exact child identity. The
+corrected observer refuses a supposedly qualified parent kill unless the live-identity oracle
+can be satisfied; that pre-call marker cannot satisfy it. Report no qualifying injection and
+INDETERMINATE_KERNEL_BOUNDARY/exit4, not a synthetic success.
+
+`ParentDeathAfterCreation` can observe a suspended child at an instrumented post-return point,
+but parent instructions have already run. Even if exact-live cleanup is observed there, its
+literal pre-continuation claim remains INDETERMINATE_KERNEL_BOUNDARY/exit4. Do not rename the
+point to imply an earlier observation. The proposed API-contract basis changes the asserted
+evidence scope; it does not relabel either case PASS or pretend direct kernel injection.
+
+Actual before-resume and before-would-be-permit observations can establish those named,
+instrumented checkpoints only. No native permit exists; the latter case includes a finite
+inert descendant. All waits/timing/latch/identity checks and absence of unrelated owner stop
+must pass before treating their cleanup observations as evidence for their stated scope.
+
+## Review/decision requested
+
+Independent reviewer should decide source/package corrections and this proposed sufficiency
+basis separately. If accepted, record the exact source/payload manifest/Windows build, precise
+allowed case set, expected limited conclusions and remaining conditions. Conductor then gives
+the separate specific execution assignment; none is inferred from this document or an approval
+of managed code. After actual results, independently assess the measured invariants and decide
+whether containment is qualified for a separately reviewed/assigned offline MF package.
+
+Until those decisions/results exist, no MF/codec, device/LAN, capture or audio execution follows.
+P03 still needs DPAPI/encrypted system-audio L/R/>=10min/repeated cleanup; all five stereo
+conditions and subsequent stages remain. Current use stays personal/private; no engine/license
+or public-distribution choice is introduced. Questions and decisions go through conductor.
+
+Related contracts: [current package/case plan](P03-CONTAINMENT-PACKAGE.md),
+[accepted design submission](../decisions/0010-owned-helper-preuse-design.md).
+Implementation references: [pipe impersonation](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-impersonatenamedpipeclient),
+[.NET10 RunAsClient source](https://raw.githubusercontent.com/dotnet/runtime/v10.0.0/src/libraries/System.IO.Pipes/src/System/IO/Pipes/NamedPipeServerStream.Windows.cs),
+[memory-mapped views](https://learn.microsoft.com/en-us/dotnet/standard/io/memory-mapped-files).

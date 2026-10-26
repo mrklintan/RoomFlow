@@ -14,7 +14,8 @@ public interface IContainedHelperLease
 }
 
 public enum HelperPreflightOutcome { Inspected, Cancelled, DeadlineExceeded, ProtocolRejected, Failed }
-public sealed record HelperPreflightResult(HelperPreflightOutcome Outcome, bool Reaped);
+public sealed record HelperPreflightResult(HelperPreflightOutcome Outcome, bool Reaped,
+    HelperRejectionReason Reason = HelperRejectionReason.None, int NativeError = 0);
 
 // Single-use parent-side protocol/lifetime seam. Even a successful inspection kills
 // and reaps the owned lease. Inspection never grants native permission or engine capability.
@@ -71,13 +72,15 @@ public sealed class HelperPreflightSession
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(caller, _stop.Token, deadline.Token);
         await Task.Yield(); // Publish ownership before a synchronous fake/backend can complete.
         HelperPreflightOutcome outcome;
+        HelperRejectionReason reason = HelperRejectionReason.None;
+        int nativeError = 0;
         try
         {
             var token = linked.Token;
             token.ThrowIfCancellationRequested();
             Guid session = Guid.NewGuid();
-            await ExchangeAsync(new(session, 1, _processId, HelperControlKind.Hello), HelperControlKind.Hello, token).ConfigureAwait(false);
-            await ExchangeAsync(new(session, 2, _processId, HelperControlKind.Inspect), HelperControlKind.Inspected, token).ConfigureAwait(false);
+            await ExchangeAsync(new(session, 1, _processId, HelperControlKind.Hello), token).ConfigureAwait(false);
+            await ExchangeAsync(new(session, 2, _processId, HelperControlKind.Inspect), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             outcome = HelperPreflightOutcome.Inspected;
         }
@@ -86,23 +89,24 @@ public sealed class HelperPreflightSession
             outcome = caller.IsCancellationRequested || _stop.IsCancellationRequested
                 ? HelperPreflightOutcome.Cancelled : HelperPreflightOutcome.DeadlineExceeded;
         }
-        catch (InvalidDataException) { outcome = HelperPreflightOutcome.ProtocolRejected; }
+        catch (HelperRejectionException error)
+        { outcome = HelperPreflightOutcome.ProtocolRejected; reason = error.Reason; nativeError = error.NativeError; }
+        catch (EndOfStreamException) { outcome = HelperPreflightOutcome.Failed; reason = HelperRejectionReason.PeerExited; }
+        catch (InvalidDataException) { outcome = HelperPreflightOutcome.ProtocolRejected; reason = HelperRejectionReason.InvalidControlFrame; }
         catch (Exception) { outcome = HelperPreflightOutcome.Failed; }
         // Caller cancellation must never suppress termination/reaping.
         bool reaped = await ReapCoreAsync().ConfigureAwait(false);
-        return new(outcome, reaped);
+        return new(outcome, reaped, reason, nativeError);
     }
 
-    private async Task ExchangeAsync(HelperControlPacket request, HelperControlKind expected, CancellationToken token)
+    private async Task ExchangeAsync(HelperControlPacket request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var pending = _lease.ExchangeAsync(request.Encode(), token);
         _ = ObserveAsync(pending); // A late fault from a cancellation-ignoring backend is observed.
         var response = HelperControlPacket.Decode(await pending.WaitAsync(token).ConfigureAwait(false));
         token.ThrowIfCancellationRequested();
-        if (response.SessionId != request.SessionId || response.RequestId != request.RequestId ||
-            response.ProcessId != request.ProcessId || response.Kind != expected)
-            throw new InvalidDataException("The helper response does not match the owned request.");
+        HelperReplyValidator.Validate(request, response);
     }
 
     private async Task<bool> ReapCoreAsync()
