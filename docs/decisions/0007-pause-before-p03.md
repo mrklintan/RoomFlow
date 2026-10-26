@@ -1,6 +1,10 @@
 # ADR 0007 — pause before P03
 
-Date: 2026-10-25. Status: binding latest direct user instruction relayed/confirmed by conductor.
+Date: 2026-10-25. Status: HISTORICAL — SUPERSEDED on 2026-10-26 by
+[ADR 0009](0009-continue-p03-after-p02.md), the new explicit user continuation decision.
+
+The following records the former boundary for historical traceability. It is not the active
+stage instruction; its pause/nighttime restrictions no longer apply.
 
 The user requested continued automation only through the remaining P02 work this evening and
 P03 on another day because music cannot be played tonight. The conductor confirmed the boundary:

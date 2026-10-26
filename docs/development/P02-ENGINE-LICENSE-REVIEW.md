@@ -173,8 +173,9 @@ its independent gate decision and ordinary conductor publication/current-CI/merg
 Before relying on MF at runtime, separately accept the native-helper/deadline design and the
 specific pre-use qualification assignment. Actual framing/priming/channels/backpressure/cleanup
 are unproved. P03 retains fresh appropriate local targets, encrypted/DPAPI system-audio L/R,
-ten-minute playback and repeated cleanup, after new explicit readiness. Routing, multiroom,
-continuous 0–1000–0ms delay and final package acceptance remain in their assigned stages.
-After final-approved merged P02, PAUSE BEFORE P03 under
-[ADR 0007](../decisions/0007-pause-before-p03.md). Private use/MIT preference/date change is not
-permission to activate, scan, pair, capture or play audio.
+ten-minute playback and repeated cleanup, with explicit readiness for each concrete audible test.
+Routing, multiroom, continuous 0–1000–0ms delay and final package acceptance remain in their
+assigned stages. The new explicit user continuation in
+[ADR 0009](../decisions/0009-continue-p03-after-p02.md) supersedes the former pause/nighttime rule:
+complete all P02 gates and actual merge, then the conductor transitions to P03. This documentation
+revision itself does not activate native/helper, pairing, capture or playback.

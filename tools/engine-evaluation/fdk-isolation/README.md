@@ -102,9 +102,11 @@ probe lacks the current buffered multiroom/offset path. A separately reviewed re
 behind the existing raw AAC-LC/44100-stereo/1024-frame seam remains another bounded research route;
 no replacement source, version or distribution permission is selected here. Do not fetch an
 unlocked substitute or weaken stereo, shared timing, no-reconnect or continuous delay requirements.
-Pairing/audio/routing are outside this experiment. Latest user decision: finish independently
-final-approved,merged P02, then PAUSE BEFORE P03. No automatic resume on2026-10-26; await explicit
-readiness/resume. [ADR 0007](../../../docs/decisions/0007-pause-before-p03.md) supersedes the old stop boundary.
+Pairing/audio/routing are outside this experiment. The new explicit user continuation in
+[ADR 0009](../../../docs/decisions/0009-continue-p03-after-p02.md) supersedes the old pause/nighttime
+boundary: complete all P02 gates and actual merge before the conductor transitions to P03.
+Concrete audible tests still need readiness for that particular test. This does not activate or
+extend this compile-only experiment; its own qualification/assignment constraints remain.
 
 The separate [MF-C01 research experiment](../mf-c01/README.md) retains buffered AAC with an
 exclusive OS backend for type checking; original ALAC/FDK patches/guards here remain unchanged.

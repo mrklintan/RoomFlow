@@ -96,5 +96,7 @@ need a documented resolution. User decisions, if needed, concern distribution te
 choice of a concrete follow-up scope, routed through the conductor. User consent alone cannot grant
 third-party rights. No user requirement is waived. P02 motor acceptance and P03 entry remain open;
 the independent reviewer/conductor must explicitly assess these gates rather than treating a green
-build or a documented blocker as final stage acceptance. Latest stop boundary: finish independently
-final-approved,merged P02, then pause BEFORE P03; no automatic tomorrow restart. See [ADR 0007](0007-pause-before-p03.md).
+build or a documented blocker as final stage acceptance. Current stage progression follows
+[ADR 0009](0009-continue-p03-after-p02.md): finish all P02 gates and actual merge before the
+conductor transitions to P03. The former pause/nighttime boundary is superseded; concrete
+audible tests still require readiness for that particular test through the conductor.

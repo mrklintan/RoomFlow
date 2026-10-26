@@ -30,6 +30,6 @@ History uses `feat:`, `fix:`, `build:` and stage-prefixed subjects. Use focused 
 
 ## Agent Workflow & Security
 
-Read [binding workflow](AGENT-WORKFLOW.md), `docs/PRODUCTION.md`, contracts, ADRs and coordination STATE before work. Coder works locally; conductor routes independent review, then obtains the coder’s subsequent final handoff before publishing. Every source change requires renewed review/handoff. Merge requires current-head final approval, green CI and stage gates. Never force-push or push features directly to main. Pause after completed, independently approved and merged P02; do not start P03 or resume automatically. See [ADR 0007](docs/decisions/0007-pause-before-p03.md).
+Read [binding workflow](AGENT-WORKFLOW.md), `docs/PRODUCTION.md`, contracts, ADRs and coordination STATE before work. Coder works locally; conductor routes independent review, then obtains the coder’s subsequent final handoff before publishing. Every source change requires renewed review/handoff. Merge requires current-head final approval, green CI and stage gates. Never force-push or push features directly to main. After completed, independently approved and merged P02, proceed to P03 only at the conductor’s stage transition. The user’s 2026-10-26 continuation replaces the earlier pause; concrete audible tests still require readiness for that test. See [ADR 0009](docs/decisions/0009-continue-p03-after-p02.md).
 
 Keep music, raw LAN identifiers and secrets local. Protect credentials with DPAPI. Audible tests require explicit user readiness.

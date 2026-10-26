@@ -64,10 +64,13 @@ Denna rollfördelning följer användarens direkta korrigering 2026-10-25, dokum
 
 Use English for all UI text, status/errors, tooltips, accessibility names, diagnostics, code identifiers/comments and tests. Earlier Swedish-UI requirements are superseded by [ADR 0006](docs/decisions/0006-english-product-language.md). Preserve user/network receiver names exactly and historical review/handoff quotations. Coordination with the user remains Swedish.
 
-## Latest stop boundary — direct user decision, 2026-10-25
+## Latest continuation decision — direct user decision, 2026-10-26
 
-Finish the currently assigned P02 work through independent final acceptance and merge, then pause
-BEFORE P03. This supersedes the older pause-after-P03 boundary wherever it appears. Do not start
-P03 tonight, schedule a restart for tomorrow, or run pairing/audio/hardware tests. Resume P03 only
-after a new explicit user readiness/resume instruction through the conductor. P02/LIC-01 gates
-are not weakened by the pause. See [ADR 0007](docs/decisions/0007-pause-before-p03.md).
+The user approved continuing P03 when P02 is complete. Finish exact local source review, the
+coder’s subsequent same-SHA final handoff, conductor publication, current-head CI, independent
+final stage approval and actual P02 merge first. Then proceed to P03 under its contract at the
+conductor’s stage transition. The previous mandatory pause BEFORE P03 and nighttime restriction
+are superseded; historical evidence remains. Concrete audible playback still needs explicit
+readiness for that particular test through the conductor. No automatic connection/reconnection
+or public release is authorized. Coder/reviewer remain local-only; all user questions go through
+the conductor. See [ADR 0009](docs/decisions/0009-continue-p03-after-p02.md).

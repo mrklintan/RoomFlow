@@ -90,8 +90,11 @@ No device/capture/network/audio output belongs in such a probe. Hardware remains
 LIC-01 stays BLOCKED: OS use/patents,GPL/helper/system-library applicability and distribution
 obligations need accepted analysis. MF does not solve receiver delay decrease,HomePod L/R,
 multiroom,no-reconnect/DPAPI lifecycle,routing or release. P02 final approval/P03 entry stay open.
-Latest stop policy: finish independently approved,merged P02 then PAUSE BEFORE P03. No automatic
-resume on2026-10-26 and no pairing/audio/hardware activity until explicit user readiness.
+Latest explicit continuation decision: finish all P02 gates and actual merge, then the conductor
+transitions to P03 under [ADR 0009](../../../docs/decisions/0009-continue-p03-after-p02.md).
+The former mandatory pause/nighttime restriction is superseded. Concrete audible tests still need
+readiness for that particular test. This decision does not activate or extend this compile-only
+experiment; native/helper qualification still requires its separately accepted design and assignment.
 
 Primary references: [AAC encoder](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder),
 [MFT pump](https://learn.microsoft.com/en-us/windows/win32/medfound/basic-mft-processing-model),

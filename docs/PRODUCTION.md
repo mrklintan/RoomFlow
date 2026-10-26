@@ -10,18 +10,23 @@ Discoveryrevision 1.3, 2026-10-25: ingen nätverksskanning när minimerad; högs
 
 Language revision 1.4, 2026-10-25: English replaces Swedish in the product UI, diagnostics, code comments/identifiers and tests. Preserve receiver names exactly. Historical reports remain unchanged. See [ADR 0006](decisions/0006-english-product-language.md).
 
-Stop revision 1.5, 2026-10-25: complete independently final-approved,merged P02, then PAUSE BEFORE
-P03. No automatic restart on 2026-10-26; await explicit user readiness/resume. No pairing/audio/
-hardware tests tonight. This supersedes the older pause-after-P03 boundary; all gates remain.
-See [ADR 0007](decisions/0007-pause-before-p03.md).
+Historical stop revision 1.5, 2026-10-25: the previous pause-before-P03/nighttime restriction
+in [ADR 0007](decisions/0007-pause-before-p03.md) is superseded by continuation revision 1.7 below.
 
 Scope revision 1.6, 2026-10-26: current recipients are the user alone for personal/private
 use. Possible future MIT for own code is a preference, not a current license, public-release
 or sharing decision. Third-party terms remain. [ADR 0008](decisions/0008-private-openair-mf-engine.md)
 records the conditional private OpenAir/MF route and scoped LIC-01 disposition for new
 independent review. Reassess actual rights/package obligations before any delivery to others;
-do not silently waive them or impose hypothetical external-release gates now. This scope
-answer does not authorize playback or resume P03; the existing pause boundary remains.
+do not silently waive them or impose hypothetical external-release gates now. The scope answer
+alone does not establish readiness for audible playback.
+
+Continuation revision 1.7, 2026-10-26: the user approved P03 after P02 is complete. Finish exact
+local review, subsequent same-SHA coder handoff, conductor publication, current-head CI,
+independent final approval and actual P02 merge first. The conductor then transitions to P03
+under its contract. The former mandatory pause/nighttime restriction is superseded. Concrete
+audible tests still require readiness for that particular test through the conductor. No automatic
+connection/reconnection or public release. See [ADR 0009](decisions/0009-continue-p03-after-p02.md).
 
 ## 1. Produkt och mål
 

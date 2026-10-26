@@ -51,5 +51,7 @@ choice for personal/private use and the accepted two-member direct-pair transpor
 Planning acceptance does not change StereoConfirmed=false or prove physical roles. Preserve
 full member/group evidence and conflicts locally, never names/order/aliases as role or identity.
 All five pair conditions apply; fresh appropriate local targets and actual L/R/system-audio/
-cleanup acceptance remain P03 after explicit readiness. Private use/MIT preference is not
-readiness; after final-approved merged P02 pause BEFORE P03.
+cleanup acceptance remain P03. Under [ADR 0009](../decisions/0009-continue-p03-after-p02.md),
+the user approved continuation after completed, actually merged P02 and conductor stage transition;
+the former pause/nighttime restriction is superseded. Concrete audible tests still need readiness
+for that particular test through the conductor. This revision performs no fresh inventory or audio test.

@@ -35,6 +35,8 @@ instead of the source's recommended SRP flow. No port or motor implementation is
 The accepted minimum planning contract does not authorize its implementation/activation now.
 Use ADR0008's scoped rights and stage disposition; native/helper qualification requires separate
 accepted ownership/deadline design and explicit assignment before use. P03 needs fresh appropriate
-local identity and renewed readiness, then actual L/R, system-audio and repeated-cleanup acceptance.
-After independently final-approved merged P02, PAUSE BEFORE P03 under
-[ADR 0007](../decisions/0007-pause-before-p03.md); neither private-use scope nor date rollover resumes it.
+local identity, then actual L/R, system-audio and repeated-cleanup acceptance; concrete audible
+tests need readiness for that particular test. Under the new explicit continuation decision in
+[ADR 0009](../decisions/0009-continue-p03-after-p02.md), complete all P02 gates and actual merge
+before the conductor transitions to P03. The earlier mandatory pause/nighttime rule is superseded.
+This P02 documentation revision does not implement or activate the adapter.

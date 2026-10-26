@@ -190,16 +190,19 @@ head; new source identity is bound by this revision's external work note.
 | B-ADAPTER | Accepted minimum planning contract; implementation is not another P02 prerequisite. Helper layout accepted separately before activation. |
 | B-CODEC | Activation/decoding not an automatic P02 prerequisite; runtime viability remains mandatory before use under a separate assignment. |
 | Final P02 | Requires independent review of this actual decision/source, subsequent same-SHA coder handoff, conductor publication, relevant current-head CI and final stage assessment before merge. Not self-approved here. |
-| P03 and later | New explicit readiness/assignment, fresh appropriate local targets, actual encrypted pairing/DPAPI/system-audio L/R, 10 minutes and repeated Start/Stop/cleanup; routing/multiroom/delay/tray/package gates stay in their assigned stages. |
+| P03 and later | P03 continuation authorized after complete, actually merged P02 and conductor stage transition under ADR0009. Concrete audible tests need test-specific readiness. Fresh appropriate local targets, actual encrypted pairing/DPAPI/system-audio L/R, 10 minutes and repeated Start/Stop/cleanup; routing/multiroom/delay/tray/package gates stay in their assigned stages. |
 
 This choice is an evidence-backed conditional development route for the stated
 private scope, not a claim of a working production sender. If later qualification
 fails, report the concrete issue and revise the route through the conductor;
 do not relax the stereo, delay, security or lifecycle requirements.
 
-After independently final-approved, current-head-gated and merged P02, **PAUSE ALL
-work/automation BEFORE P03** under [ADR 0007](0007-pause-before-p03.md). The scope/MIT
-answer and date rollover authorize no helper/COM/MF/native/LAN/pairing/capture/audio
-or P03 activity. Future source/ADR/lock/CI corrections repeat the ordinary local
-review → subsequent coder handoff → conductor publication loop. No new final
-publication handoff exists for this revision before actual source approval.
+The new direct user decision in [ADR 0009](0009-continue-p03-after-p02.md) authorizes
+P03 continuation after independently final-approved, current-head-gated and actually
+merged P02, at the conductor’s stage transition. It supersedes the former mandatory
+pause/nighttime restriction. Concrete audible tests still need readiness for that
+particular test through the conductor; native/helper qualification and actual P03
+acceptance stay mandatory before use. This documentation revision activates nothing.
+Future source/ADR/lock/CI corrections repeat the ordinary local review → subsequent
+coder handoff → conductor publication loop. No new final publication handoff exists
+for this revision before actual source approval.
