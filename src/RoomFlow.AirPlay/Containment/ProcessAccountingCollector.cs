@@ -47,6 +47,14 @@ public sealed class ProcessAccountingCollector
     private int _failureNativeError;
     private InertLaunchReceipt? _launch;
     private BlockedControlTrace? _blockedControl;
+    private RootProtocolTrace? _protocolControl;
+    public void RecordProtocolControl(RootProtocolTrace trace)
+    {
+        _protocolControl = trace;
+        if (trace.Entry is { Site: RootFaultSite.OwnerPipePeer }) WriteFinal("protocol-fault-entry", trace.Entry);
+        if (trace.Observation is not null) WriteFinal("protocol-fault-observation", trace.Observation);
+        WriteFinal("protocol-transition", trace);
+    }
     public void RecordBlockedControl(BlockedControlTrace trace)
     {
         _blockedControl = trace;
@@ -237,7 +245,7 @@ public sealed class ProcessAccountingCollector
         }
     }
     private ProcessAccountingResult RawResult(AccountingReason reason) => new(Binding, _snapshots.ToArray(), _coverage.ToArray(),
-        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason, _blockedControl);
+        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason, _blockedControl, _protocolControl);
     public ProcessAccountingResult Result()
     {
         var reason = _failure != AccountingReason.None ? _failure : FinalAccountingRejection?.Reason ?? AccountingReason.None;

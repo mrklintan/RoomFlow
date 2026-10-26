@@ -1,5 +1,7 @@
 # P03 blocked-control implementation candidate
 
+Current unexecuted manifestv6/root-protocol candidate: [active seven-case contract](P03-ROOT-PROTOCOL.md). Existing v5/three-case descriptions below retain their historical scope; they do not limit the new explicit ten-policy candidate or grant execution authority.
+
 Baseline34bf95667861cfb51216ea1a228ac93d573bc005 has independently accepted ordinary
 Inspection evidence only (164756Z). This candidate implements only the restricted171812Z
 Cancellation/Deadline plan. It is **unexecuted and awaiting exact-source/package review**.

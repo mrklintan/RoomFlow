@@ -64,7 +64,7 @@ public static class ProcessAccountingOracle
         if (result is null || result.Binding.Schema != ProcessAccountingContract.Schema || !ContainmentCasePolicy.ValidRequest(result.Binding.Request) ||
             result.Binding.Request.RunId == Guid.Empty || result.Binding.JobGeneration == Guid.Empty)
             return AccountingReason.MissingRecord;
-        if (result.Binding.Request.Case == "Inspection" && result.BlockedControl is not null) return AccountingReason.WrongRun;
+        if (result.Binding.Request.Case == "Inspection" && (result.BlockedControl is not null || result.ProtocolControl is not null)) return AccountingReason.WrongRun;
         if (result.Snapshots.Length < 3 || !InertLaunchContract.Valid(result.Launch, result.Binding, root, image, hash, result.Snapshots[2].StartedAt))
             return AccountingReason.MissingRecord;
         if (result.Status != AccountingStatus.Complete || result.Reason != AccountingReason.None)
@@ -99,7 +99,7 @@ public static class ProcessAccountingOracle
         if (owner.Binding != result.Binding || observer.Binding != result.Binding || final.Binding != result.Binding || release.Binding != result.Binding)
             return AccountingReason.WrongRun;
         if (owner.Ledger.Length != 1 || owner.Ledger[0].Identity != root || observer.OmissionCount != 0 ||
-            !Exited(owner.Exits, root, image) || !Exited(observer.Exits, root, image) ||
+            !Exited(owner.Exits, root, image, ContainmentCasePolicy.ExitCode(result.Binding.Request.Case)) || !Exited(observer.Exits, root, image, ContainmentCasePolicy.ExitCode(result.Binding.Request.Case)) ||
             RoleFailure(owner.Ledger[0], root, result.Binding.Owner, image, hash) != AccountingReason.None) return AccountingReason.ExitEvidenceMissing;
         if (!owner.IpcDrained || !observer.AllProcessReferencesReleased || !final.OwnerProcessReferencesReleased ||
             !final.ObserverProcessReferencesReleased || !release.IpcDrained || !release.ProcessAndThreadReferencesReleased ||
@@ -114,13 +114,15 @@ public static class ProcessAccountingOracle
             final.OwnerReferencesReleasedAt < owner.Timestamp || observer.ReleasedAt < owner.Timestamp ||
             final.ObserverReferencesReleasedAt != observer.ReleasedAt || empty.StartedAt < Math.Max(final.OwnerReferencesReleasedAt, observer.ReleasedAt) ||
             release.Timestamp < empty.EndedAt) return AccountingReason.FinalJobNotProvenEmpty;
-        if (result.Binding.Request.Case != "Inspection" && !BlockedControlOracle.Valid(result, root))
+        var value = Enum.Parse<ContainmentCase>(result.Binding.Request.Case);
+        if (ContainmentCasePolicy.IsBlocked(value) && (result.ProtocolControl is not null || !BlockedControlOracle.Valid(result, root)) ||
+            ContainmentCasePolicy.IsProtocol(value) && !RootProtocolOracle.Valid(result, root))
             return AccountingReason.MissingRecord;
         return AccountingReason.None;
     }
 
-    private static bool Exited(ProcessExitEvidence[] rows, InertProcessIdentity root, string image) => rows.Length == 1 && rows[0].Identity == root &&
+    private static bool Exited(ProcessExitEvidence[] rows, InertProcessIdentity root, string image, int expectedExit) => rows.Length == 1 && rows[0].Identity == root &&
         rows[0].ImagePath == image && rows[0].Timestamp > 0 &&
-        rows[0].Wait == ProcessWaitState.Exited && rows[0].ExitQuerySucceeded && rows[0].ExitCode == 0x504f33 &&
+        rows[0].Wait == ProcessWaitState.Exited && rows[0].ExitQuerySucceeded && rows[0].ExitCode == expectedExit &&
         rows[0].ExitTime > root.CreationTime && rows[0].Reason == AccountingReason.None;
 }

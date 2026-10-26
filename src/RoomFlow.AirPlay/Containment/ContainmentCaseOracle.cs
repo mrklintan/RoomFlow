@@ -19,9 +19,6 @@ public static class ContainmentCaseOracle
         bool created = r.HelperProcessId > 0 && r.HelperCreationTime > 0;
         bool complete = created && r.Outcome == "Inspected" && r.Stage == "Control" &&
             r.FailureReason == HelperRejectionReason.None && r.AccountingFailureReason == AccountingReason.None && r.PrimaryAccountingRejection is null && r.SecondaryAccountingRejection is null && Has(r, Complete) && r.ActualHelperExitCode.HasValue;
-        bool replyRejected = created && r.Outcome == "ProtocolRejected" && r.Stage == "Control" &&
-            Has(r, Admission | HelperMilestone.HelloSent | HelperMilestone.RootExited) &&
-            No(r, HelperMilestone.HelloAccepted | HelperMilestone.InspectSent);
         bool initialization = r.Outcome == "InitializationRejected" && !created && No(r, Admission | HelperMilestone.HelloSent | HelperMilestone.InspectSent);
         return fault switch
         {
@@ -37,16 +34,9 @@ public static class ContainmentCaseOracle
                 r.QuarantineObserved && r.ParallelReservationRejected,
             ContainmentCase.HashMismatch => r.Outcome == "PackageRejected" && r.FailureReason == HelperRejectionReason.ManifestPinMismatch &&
                 !created && r.Milestones == HelperMilestone.None,
-            ContainmentCase.ChildCrash => created && r.Outcome == "Failed" && r.Stage == "Control" && Has(r, Inspect | HelperMilestone.RootExited) &&
-                No(r, HelperMilestone.InspectAccepted) && r.FailureReason == HelperRejectionReason.PeerExited && r.ActualHelperExitCode == 17,
-            ContainmentCase.MalformedControl => replyRejected && r.FailureReason == HelperRejectionReason.InvalidControlFrame,
-            ContainmentCase.WrongNonce => replyRejected && r.FailureReason == HelperRejectionReason.ReplyNonceMismatch,
-            ContainmentCase.WrongRequest => replyRejected && r.FailureReason == HelperRejectionReason.ReplyRequestMismatch,
-            ContainmentCase.WrongPid => replyRejected && r.FailureReason == HelperRejectionReason.ReplyProcessMismatch,
-            ContainmentCase.PeerPidMismatch => created && r.Outcome == "ProtocolRejected" && r.Stage == "PipePeer" &&
-                No(r, Admission | HelperMilestone.HelloSent) && r.FailureReason == HelperRejectionReason.PeerPidMismatch && Has(r, HelperMilestone.RootExited),
-            ContainmentCase.PeerSessionMismatch => created && r.Outcome == "ProtocolRejected" && r.Stage == "PipePeer" &&
-                No(r, Admission | HelperMilestone.HelloSent) && r.FailureReason == HelperRejectionReason.PeerSessionMismatch && Has(r, HelperMilestone.RootExited),
+            ContainmentCase.ChildCrash or ContainmentCase.MalformedControl or ContainmentCase.WrongNonce or
+                ContainmentCase.WrongRequest or ContainmentCase.WrongPid or ContainmentCase.PeerPidMismatch or ContainmentCase.PeerSessionMismatch =>
+                RootProtocolOracle.Expected(fault, r, expectedImage, expectedSha256),
             ContainmentCase.AttributeFailure => initialization && r.Stage == "Attributes" && r.LaunchFault == LaunchFault.UnknownAttribute && r.NativeError == 87 &&
                 r.FailureReason == HelperRejectionReason.UnknownCreationAttributeRejected,
             ContainmentCase.InheritanceFailure => initialization && r.Stage == "Attributes" && r.LaunchFault == LaunchFault.InvalidInheritedHandle &&

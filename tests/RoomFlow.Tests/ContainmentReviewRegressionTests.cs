@@ -96,8 +96,8 @@ public sealed class ContainmentReviewRegressionTests
     [InlineData(ContainmentCase.WrongPid, HelperRejectionReason.ReplyProcessMismatch)]
     public void PacketFaultNeedsItsOwnReasonAfterActualAdmission(ContainmentCase fault, HelperRejectionReason reason)
     {
-        var r = Crash() with { Outcome = "ProtocolRejected", FailureReason = reason,
-            Milestones = Admission | HelperMilestone.HelloSent | HelperMilestone.RootExited };
+        var r = ProcessAccountingRegressionTests.RootProtocolOwner(fault);
+        Assert.Equal(reason, r.FailureReason);
         Assert.True(Accepts(fault, r));
         Assert.False(Accepts(fault, r with { Stage = "PipePeer", FailureReason = HelperRejectionReason.PeerPidMismatch }));
         Assert.False(Accepts(fault, r with { FailureReason = HelperRejectionReason.PeerSidUnavailable }));
@@ -199,10 +199,9 @@ public sealed class ContainmentReviewRegressionTests
     }
 
     private const HelperMilestone Admission = HelperMilestone.PeerFactsChecked | HelperMilestone.ClientPrefixRead | HelperMilestone.SidVerified;
-    private static ContainmentOwnerResult Crash() => new("Failed", true, false, false, false, 0, Stage: "Control",
-        FailureReason: HelperRejectionReason.PeerExited, Milestones: Admission | HelperMilestone.HelloSent | HelperMilestone.HelloAccepted |
-            HelperMilestone.InspectSent | HelperMilestone.RootExited, ActualHelperExitCode: 17, HelperProcessId: 20, HelperCreationTime: 200);
-    private static bool Accepts(ContainmentCase fault, ContainmentOwnerResult r) => ContainmentCaseOracle.Expected(fault, r, true, false, 1, true);
+    private static ContainmentOwnerResult Crash() => ProcessAccountingRegressionTests.RootProtocolOwner(ContainmentCase.ChildCrash);
+    private static bool Accepts(ContainmentCase fault, ContainmentOwnerResult r) => ContainmentCaseOracle.Expected(fault, r, true, false, 1, true,
+        @"C:\synthetic\RoomFlow.Containment.exe", new('A', 64));
     private static ContainmentCheckpoint Phase() => new("before-native-permit", new(10, 100), [new(20, 200), new(21, 201)],
         10400, 1000, 0, false, false, 1000, true, true, true);
     private static InertProcessObservation[] Live(ContainmentCheckpoint phase) => phase.Children.Select(i => new InertProcessObservation(i, ProcessWaitState.Alive, 10490)).ToArray();

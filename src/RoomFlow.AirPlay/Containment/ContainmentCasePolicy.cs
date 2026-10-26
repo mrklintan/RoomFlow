@@ -2,28 +2,25 @@ namespace RoomFlow.AirPlay.Containment;
 
 public static class ContainmentCasePolicy
 {
-    public const int ManifestVersion = 5;
-    public static bool Allowed(ContainmentCase value) => value is ContainmentCase.Inspection or ContainmentCase.Cancellation or ContainmentCase.Deadline;
-    public static string For(ContainmentCase value) => value switch
-    {
-        ContainmentCase.Inspection => ProcessAccountingContract.Policy,
-        ContainmentCase.Cancellation => "Cancellation.RootHelperOnly.v1",
-        ContainmentCase.Deadline => "Deadline.RootHelperOnly.v1",
-        _ => throw new ArgumentException("Case remains held.", nameof(value))
-    };
-    public static bool ValidManifestPolicies(string[]? policies) => policies is not null && policies.SequenceEqual(
-        new[] { For(ContainmentCase.Inspection), For(ContainmentCase.Cancellation), For(ContainmentCase.Deadline) }, StringComparer.Ordinal);
-    public static bool ValidRequest(AccountingRequest request) => request.Case switch
-    {
-        "Inspection" => request.CasePolicy == For(ContainmentCase.Inspection),
-        "Cancellation" => request.CasePolicy == For(ContainmentCase.Cancellation),
-        "Deadline" => request.CasePolicy == For(ContainmentCase.Deadline),
-        _ => false
-    };
+    public const int ManifestVersion = 6;
+    public static ContainmentCase[] Cases => [ContainmentCase.Inspection, ContainmentCase.Cancellation, ContainmentCase.Deadline,
+        ContainmentCase.ChildCrash, ContainmentCase.MalformedControl, ContainmentCase.WrongNonce, ContainmentCase.WrongRequest,
+        ContainmentCase.WrongPid, ContainmentCase.PeerPidMismatch, ContainmentCase.PeerSessionMismatch];
+    public static bool Allowed(ContainmentCase value) => Cases.Contains(value);
+    public static bool IsBlocked(ContainmentCase value) => value is ContainmentCase.Cancellation or ContainmentCase.Deadline;
+    public static bool IsProtocol(ContainmentCase value) => value is ContainmentCase.ChildCrash or ContainmentCase.MalformedControl or
+        ContainmentCase.WrongNonce or ContainmentCase.WrongRequest or ContainmentCase.WrongPid or ContainmentCase.PeerPidMismatch or ContainmentCase.PeerSessionMismatch;
+    public static bool IsPeer(ContainmentCase value) => value is ContainmentCase.PeerPidMismatch or ContainmentCase.PeerSessionMismatch;
+    public static string For(ContainmentCase value) => Allowed(value) ? value + ".RootHelperOnly.v1" : throw new ArgumentException("Case remains held.", nameof(value));
+    public static bool ValidManifestPolicies(string[]? policies) => policies is not null && policies.SequenceEqual(Cases.Select(For), StringComparer.Ordinal);
+    public static bool ValidRequest(AccountingRequest request) => Enum.TryParse<ContainmentCase>(request.Case, out var value) &&
+        Allowed(value) && value.ToString() == request.Case && request.CasePolicy == For(value);
+    public static int ExitCode(string value) => value == "ChildCrash" ? 17 : 0x504f33;
     public static string[] Phases(string value) => value switch
     {
         "Inspection" => ["baseline", "after-creation", "before-resume", "pre-inspect", "post-inspect", "pre-stop"],
-        "Cancellation" or "Deadline" => ["baseline", "after-creation", "before-resume", "pre-inspect"],
+        "Cancellation" or "Deadline" or "ChildCrash" => ["baseline", "after-creation", "before-resume", "pre-inspect"],
+        "MalformedControl" or "WrongNonce" or "WrongRequest" or "WrongPid" or "PeerPidMismatch" or "PeerSessionMismatch" => ["baseline", "after-creation", "before-resume"],
         _ => []
     };
 }

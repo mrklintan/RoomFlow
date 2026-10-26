@@ -42,6 +42,9 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     private long _armedAt, _terminationAt, _reapedAt;
     private BlockedStopState? _stopState;
     private string? _evidenceDirectory;
+    private RootFaultEntry? _protocolEntry;
+    private RootFaultObservation? _protocolObservation;
+    private long _helloWriteStartedAt, _helloWrittenAt;
     public TimeSpan RemainingReapBudget => _stopState?.First is not { } first ? TimeSpan.FromSeconds(3) :
         TimeSpan.FromSeconds(3) - Stopwatch.GetElapsedTime(first.Timestamp);
     public bool ExpectedBlockedStop => _case == ContainmentCase.Cancellation
@@ -204,10 +207,24 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                 uint expected = (uint)ProcessId + (_case == ContainmentCase.PeerPidMismatch ? 1u : 0u);
                 Check(ProcessIdToSessionId((uint)Environment.ProcessId, out uint ourSession));
                 Check(ProcessIdToSessionId(pid, out uint peerSession));
+                bool actualSessionsMatch = peerSession == ourSession;
+                bool actualPeerMatchesRoot = _process is not null && GetProcessId(_process) == pid && pid == ProcessId;
+                bool retainedRootAlive = _process is not null && WaitForSingleObject(_process, 0) == 258;
                 if (_case == ContainmentCase.PeerSessionMismatch) ourSession++;
-                if (pid != expected || _process is null || GetProcessId(_process) != pid || WaitForSingleObject(_process, 0) != 258)
-                    throw new HelperRejectionException(HelperRejectionReason.PeerPidMismatch);
-                if (peerSession != ourSession) throw new HelperRejectionException(HelperRejectionReason.PeerSessionMismatch);
+                var peerFailure = pid != expected || !actualPeerMatchesRoot || !retainedRootAlive ? HelperRejectionReason.PeerPidMismatch :
+                    peerSession != ourSession ? HelperRejectionReason.PeerSessionMismatch : HelperRejectionReason.None;
+                if (ContainmentCasePolicy.IsPeer(_case))
+                {
+                    if (!actualPeerMatchesRoot || !retainedRootAlive || !actualSessionsMatch)
+                        throw new HelperRejectionException(HelperRejectionReason.ExpectedFaultNotInstalled);
+                    long validatedAt = Stopwatch.GetTimestamp();
+                    _protocolEntry = new(_accounting!.Binding, new(ProcessId, ProcessCreationTime), RootFaultSite.OwnerPipePeer,
+                        validatedAt, Stopwatch.GetTimestamp(), true, actualPeerMatchesRoot, actualSessionsMatch,
+                        retainedRootAlive, pid == expected, peerSession == ourSession);
+                    if (peerFailure != HelperRejectionReason.None)
+                        _protocolObservation = new(_accounting.Binding, peerFailure, Stage, Stopwatch.GetTimestamp());
+                }
+                if (peerFailure != HelperRejectionReason.None) throw new HelperRejectionException(peerFailure);
                 Milestones |= HelperMilestone.PeerFactsChecked;
                 Stage = "AdmissionPrefix";
                 await ClientFirstAdmission.ReadThenVerifySidAsync(pipe, () =>
@@ -236,6 +253,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             await ControlFrame.WriteAsync(pipe, request, linked.Token).ConfigureAwait(false);
             Milestones |= packet.Kind == HelperControlKind.Hello ? HelperMilestone.HelloSent : HelperMilestone.InspectSent;
             if (packet.Kind == HelperControlKind.Inspect) _stopState!.RecordInspectWrite(writeStarted, Stopwatch.GetTimestamp());
+            else { _helloWriteStartedAt = writeStarted; _helloWrittenAt = Stopwatch.GetTimestamp(); }
             if (packet.Kind == HelperControlKind.Inspect)
             {
                 Emit("inspection-request", DescribeJobChildren());
@@ -249,8 +267,18 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                     }, null, TimeSpan.FromMilliseconds(Math.Ceiling(Math.Max(0, (_stopState.CancellationDueAt - Stopwatch.GetTimestamp()) * 1000d / Stopwatch.Frequency))), Timeout.InfiniteTimeSpan);
                 }
             }
-            var response = await ControlFrame.ReadAsync(pipe, linked.Token).ConfigureAwait(false);
-            HelperReplyValidator.Validate(packet, HelperControlPacket.Decode(response));
+            ReadOnlyMemory<byte> response;
+            try
+            {
+                response = await ControlFrame.ReadAsync(pipe, linked.Token).ConfigureAwait(false);
+                HelperReplyValidator.Validate(packet, HelperControlPacket.Decode(response));
+            }
+            catch (HelperRejectionException error)
+            { ObserveProtocolFault(error.Reason); throw; }
+            catch (InvalidDataException)
+            { ObserveProtocolFault(HelperRejectionReason.InvalidControlFrame); throw; }
+            catch (EndOfStreamException)
+            { ObserveProtocolFault(HelperRejectionReason.PeerExited); throw; }
             Milestones |= packet.Kind == HelperControlKind.Hello ? HelperMilestone.HelloAccepted : HelperMilestone.InspectAccepted;
             if (packet.Kind == HelperControlKind.Inspect)
             {
@@ -265,6 +293,12 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             return response;
         }
         finally { Volatile.Write(ref _busy, 0); }
+    }
+
+    private void ObserveProtocolFault(HelperRejectionReason reason)
+    {
+        if (ContainmentCasePolicy.IsProtocol(_case) && _accounting is not null)
+            _protocolObservation ??= new(_accounting.Binding, reason, Stage, Stopwatch.GetTimestamp());
     }
 
     private void PauseAt(ContainmentCase point)
@@ -333,12 +367,22 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             ActualExitCode = unchecked((int)exit);
             Milestones |= HelperMilestone.RootExited;
         }
-        if (_accounting is not null && _case != ContainmentCase.Inspection)
+        if (_accounting is not null && ContainmentCasePolicy.IsBlocked(_case))
         {
             BlockedHelperEntry? helper = null;
             try { helper = AccountingFiles.Read<BlockedHelperEntry>(Path.Combine(_evidenceDirectory!, "helper-fault-entry.json")); }
             catch (Exception) { } // Missing/partial/wrong evidence remains nonqualifying; cleanup continues.
             _accounting.RecordBlockedControl(_stopState!.Trace(_accounting.Binding, helper, _terminationLatch!.Read(), ioDrainedAt, timerDrainedAt));
+        }
+        if (_accounting is not null && ContainmentCasePolicy.IsProtocol(_case))
+        {
+            if (!ContainmentCasePolicy.IsPeer(_case))
+            {
+                try { _protocolEntry = AccountingFiles.Read<RootFaultEntry>(Path.Combine(_evidenceDirectory!, "protocol-fault-entry.json")); }
+                catch (Exception) { } // Missing proof never excuses an unexpected cause; finish physical cleanup.
+            }
+            var stop = _stopState!.Trace(_accounting.Binding, null, _terminationLatch!.Read(), ioDrainedAt, timerDrainedAt);
+            _accounting.RecordProtocolControl(new(_accounting.Binding, stop, _helloWriteStartedAt, _helloWrittenAt, _protocolEntry, _protocolObservation));
         }
         if (_accounting is not null)
             await _accounting.CompleteCleanupAsync(true, () =>

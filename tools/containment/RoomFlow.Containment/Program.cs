@@ -55,13 +55,26 @@ internal static class Program
         await ClientFirstAdmission.SendAsync(pipe, limit.Token); // Public prefix before any server nonce/SID impersonation.
         var hello = HelperControlPacket.Decode(await ControlFrame.ReadAsync(pipe, limit.Token));
         if (hello.ProcessId != Environment.ProcessId || hello.RequestId != 1 || hello.Kind != HelperControlKind.Hello) return 2;
+        long helloValidatedAt = Stopwatch.GetTimestamp();
         var response = fault switch
         {
-            ContainmentCase.WrongNonce => hello with { SessionId = Guid.NewGuid() },
+            ContainmentCase.WrongNonce => hello with { SessionId = DifferentSession(hello.SessionId) },
             ContainmentCase.WrongRequest => hello with { RequestId = 5 },
             ContainmentCase.WrongPid => hello with { ProcessId = hello.ProcessId + 1 },
             _ => hello
         };
+        if (ContainmentCasePolicy.IsProtocol(fault) && !ContainmentCasePolicy.IsPeer(fault) && fault != ContainmentCase.ChildCrash)
+        {
+            bool mutation = fault switch
+            {
+                ContainmentCase.MalformedControl => true, // The fixed malformed frame is written immediately below.
+                ContainmentCase.WrongNonce => response.SessionId != hello.SessionId && response.RequestId == hello.RequestId && response.ProcessId == hello.ProcessId && response.Kind == hello.Kind,
+                ContainmentCase.WrongRequest => response.RequestId == 5 && response.SessionId == hello.SessionId && response.ProcessId == hello.ProcessId && response.Kind == hello.Kind,
+                ContainmentCase.WrongPid => response.ProcessId == hello.ProcessId + 1 && response.RequestId == hello.RequestId && response.SessionId == hello.SessionId && response.Kind == hello.Kind,
+                _ => false
+            };
+            RecordHelperProtocolEntry(args, fault, RootFaultSite.HelperHelloReply, helloValidatedAt, mutation);
+        }
         if (fault == ContainmentCase.MalformedControl)
         {
             await pipe.WriteAsync(new byte[] { 1, 0, 0, 0, 0xff }, limit.Token); await pipe.FlushAsync(limit.Token);
@@ -70,7 +83,14 @@ internal static class Program
         await ControlFrame.WriteAsync(pipe, response.Encode(), limit.Token);
         var inspect = HelperControlPacket.Decode(await ControlFrame.ReadAsync(pipe, limit.Token));
         if (inspect.SessionId != hello.SessionId || inspect.RequestId != 2 || inspect.ProcessId != Environment.ProcessId || inspect.Kind != HelperControlKind.Inspect) return 2;
-        if (fault == ContainmentCase.ChildCrash) return 17;
+        if (fault == ContainmentCase.ChildCrash)
+        {
+            RecordHelperProtocolEntry(args, fault, RootFaultSite.HelperInspectExit, Stopwatch.GetTimestamp(), true);
+            // Self-exit atomically closes the pipe with exit17; disposing it before returning
+            // would let owner cleanup race and replace the intended exit with0x504F33.
+            Environment.Exit(17);
+            return 17;
+        }
         if (fault is ContainmentCase.Deadline or ContainmentCase.Cancellation)
         {
             long validated = Stopwatch.GetTimestamp();
@@ -100,6 +120,25 @@ internal static class Program
         await ControlFrame.WriteAsync(pipe, (inspect with { Kind = HelperControlKind.Inspected }).Encode(), limit.Token);
         // No activation permit, codec/network/capture operation or input audio exists.
         await Task.Delay(Timeout.InfiniteTimeSpan, limit.Token); return 2;
+    }
+
+    private static Guid DifferentSession(Guid session)
+    {
+        byte[] bytes = session.ToByteArray(); bytes[0] ^= 1; return new(bytes);
+    }
+
+    private static void RecordHelperProtocolEntry(string[] args, ContainmentCase fault, RootFaultSite site, long validatedAt, bool mutation)
+    {
+        var launch = AccountingFiles.Read<InertLaunchReceipt>(Path.Combine(args[6], "launch.json"));
+        var binding = launch.Binding;
+        if (!mutation || binding.Schema != ProcessAccountingContract.Schema || binding.JobGeneration == Guid.Empty ||
+            !ContainmentCasePolicy.ValidRequest(binding.Request) || binding.Request.Case != fault.ToString() ||
+            launch.Root.ProcessId != Environment.ProcessId || launch.ImagePath != args[5] ||
+            binding.Owner.ProcessId != uint.Parse(args[3], CultureInfo.InvariantCulture) || launch.Arguments.Parent != binding.Owner ||
+            !InertLaunchContract.Valid(launch, binding, launch.Root, args[5], launch.Sha256, launch.BeforeResumeAt))
+            throw new InvalidDataException("Protocol fault binding rejected.");
+        AccountingFiles.Write(args[6], "protocol-fault-entry", new RootFaultEntry(binding, launch.Root, site,
+            validatedAt, Stopwatch.GetTimestamp(), mutation, false, false, false, false, false));
     }
 
     private static async Task<int> OwnerAsync(string[] args)
@@ -285,7 +324,7 @@ internal static class Program
         if (result?.Accounting?.Launch is not null && File.Exists(launchPath))
             launchRecordMatches = AccountingFiles.Read<InertLaunchReceipt>(launchPath) == result.Accounting.Launch;
         bool faultRecordsMatch = fault == ContainmentCase.Inspection;
-        if (fault != ContainmentCase.Inspection && result?.Accounting?.BlockedControl is { } trace)
+        if (ContainmentCasePolicy.IsBlocked(fault) && result?.Accounting?.BlockedControl is { } trace)
         {
             try
             {
@@ -299,6 +338,26 @@ internal static class Program
                 }
                 faultRecordsMatch = checkpointArmsMatch && AccountingFiles.Read<BlockedControlTrace>(Path.Combine(ownerDirectory, "termination-transition.json")) == trace &&
                     AccountingFiles.Read<BlockedHelperEntry>(Path.Combine(ownerDirectory, "helper-fault-entry.json")) == trace.Helper;
+            }
+            catch (Exception) { faultRecordsMatch = false; }
+        }
+        if (ContainmentCasePolicy.IsProtocol(fault) && result?.Accounting?.ProtocolControl is { } protocol)
+        {
+            try
+            {
+                string[] checkpoints = fault == ContainmentCase.ChildCrash ?
+                    ["creation-call-enter", "after-creation", "before-resume", "resumed", "inspection-request"] :
+                    ["creation-call-enter", "after-creation", "before-resume", "resumed"];
+                bool armsMatch = checkpoints.All(name =>
+                {
+                    var checkpoint = AccountingFiles.Read<ContainmentCheckpoint>(Path.Combine(ownerDirectory, name + ".json"));
+                    return checkpoint.Owner == ownerIdentity && checkpoint.Phase == name && checkpoint.DeadlineArmedAt == protocol.Stop.ArmedAt &&
+                        checkpoint.FirstTerminationAt == 0 && !checkpoint.TerminationRequested && !checkpoint.DeadlineExpired &&
+                        checkpoint.Timestamp < protocol.Stop.First!.Timestamp;
+                });
+                faultRecordsMatch = armsMatch && AccountingFiles.Read<RootProtocolTrace>(Path.Combine(ownerDirectory, "protocol-transition.json")) == protocol &&
+                    AccountingFiles.Read<RootFaultEntry>(Path.Combine(ownerDirectory, "protocol-fault-entry.json")) == protocol.Entry &&
+                    AccountingFiles.Read<RootFaultObservation>(Path.Combine(ownerDirectory, "protocol-fault-observation.json")) == protocol.Observation;
             }
             catch (Exception) { faultRecordsMatch = false; }
         }

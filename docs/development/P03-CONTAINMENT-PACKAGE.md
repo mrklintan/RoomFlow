@@ -1,5 +1,7 @@
 # P03 R05 inert package — SOURCE/PACKAGE REVIEW CANDIDATE
 
+Current unexecuted manifestv6/root-protocol candidate: [active seven-case contract](P03-ROOT-PROTOCOL.md). Existing v5/three-case descriptions below retain their historical scope; they do not limit the new explicit ten-policy candidate or grant execution authority.
+
 ## Current Cancellation/Deadline implementation candidate
 
 The later34bf ordinary Inspection was independently accepted at164756Z for its observed

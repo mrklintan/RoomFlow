@@ -41,7 +41,7 @@ public sealed record ResourceReleaseReceipt(AccountingBinding Binding, bool IpcD
     bool JobClosed, bool OtherResourcesClosed, long Timestamp);
 public sealed record ProcessAccountingResult(AccountingBinding Binding, JobSnapshot[] Snapshots, CoverageReceipt[] Coverage,
     OwnerExitReceipt? OwnerExits, ObserverTerminalReceipt? ObserverTerminal, FinalJobReceipt? FinalJob,
-    ResourceReleaseReceipt? Release, InertLaunchReceipt? Launch, AccountingStatus Status, AccountingReason Reason, BlockedControlTrace? BlockedControl = null);
+    ResourceReleaseReceipt? Release, InertLaunchReceipt? Launch, AccountingStatus Status, AccountingReason Reason, BlockedControlTrace? BlockedControl = null, RootProtocolTrace? ProtocolControl = null);
 
 public static class ProcessAccountingContract
 {
