@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     }
 
     private void OnExitClick(object sender, RoutedEventArgs e) => Close();
+    private async void OnScanClick(object sender, RoutedEventArgs e) => await _viewModel.ToggleDiscoveryAsync();
 
     // Window lifetime glue only; the coordinator owns session cancellation and cleanup.
     private async void OnClosing(object? sender, CancelEventArgs e)

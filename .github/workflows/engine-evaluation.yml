@@ -1,0 +1,50 @@
+name: Engine build evaluation
+on:
+  push:
+    branches: [stage/p02-discovery-engine]
+    paths: ['.github/workflows/engine-evaluation.yml', 'tools/engine-evaluation/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: OpenAir
+            repository: Antoinenz/OpenAir
+            ref: f874469faf8228f4620abc3cfd3fecc19907bb0a
+            package: openair-cli
+          - name: airplay2-rs
+            repository: lmcgartland/airplay2-rs
+            ref: f824007798f71605307384829800273a4dbbcee2
+            package: airplay-client
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: roomflow
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: candidate
+          persist-credentials: false
+      - name: Compile pinned candidate, never run its binary
+        shell: pwsh
+        env:
+          CANDIDATE_NAME: ${{ matrix.name }}
+          CANDIDATE_PACKAGE: ${{ matrix.package }}
+          CANDIDATE_SHA: ${{ matrix.ref }}
+        run: ./roomflow/tools/engine-evaluation/Evaluate.ps1
+      - name: Upload actual exit code, dependency lock and compiler log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: engine-${{ matrix.name }}-${{ github.sha }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14

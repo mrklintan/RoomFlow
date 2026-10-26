@@ -1,0 +1,50 @@
+name: Compile-only codec isolation research
+on:
+  push:
+    branches: [stage/p02-discovery-engine]
+    paths:
+      - '.github/workflows/codec-isolation.yml'
+      - 'tools/engine-evaluation/fdk-isolation/**'
+      - 'tools/engine-evaluation/OpenAir.Cargo.lock'
+      - 'tools/engine-evaluation/OpenAir.lock-provenance.json'
+      - 'tools/engine-evaluation/Verify-PinnedLock.ps1'
+      - '.gitattributes'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    if: github.ref == 'refs/heads/stage/p02-discovery-engine'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [alac, aac]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: roomflow
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Antoinenz/OpenAir
+          ref: f874469faf8228f4620abc3cfd3fecc19907bb0a
+          path: candidate
+          persist-credentials: false
+      - name: Verify graph guards with synthetic files only
+        shell: pwsh
+        run: ./roomflow/tools/engine-evaluation/fdk-isolation/Test-AlacGraph.ps1 -EvidencePath ./graph-checks
+      - name: Apply pinned research patch and compile without executing the candidate
+        shell: pwsh
+        run: ./roomflow/tools/engine-evaluation/fdk-isolation/Invoke-AlacProbe.ps1 -CandidatePath ./candidate -EvidencePath ./evidence -Mode ${{ matrix.mode }}
+      - name: Retain logs and inventories only, never executable output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: codec-research-${{ matrix.mode }}-${{ github.sha }}
+          path: |
+            evidence/
+            graph-checks/graph-guard-tests.json
+          if-no-files-found: error
+          retention-days: 14

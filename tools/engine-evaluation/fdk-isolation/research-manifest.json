@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "upstreamRepository": "https://github.com/Antoinenz/OpenAir",
+  "upstreamCommit": "f874469faf8228f4620abc3cfd3fecc19907bb0a",
+  "localResearchCommit": "4dd816f94cf71ffd4e6d461c3a44f70e89475f89",
+  "patchSha256": "4FA24AB5279C109EDE25955ECC3C12BD18EE3850C449318A04CFB90968D113F5",
+  "originalLicenseGitBlob": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+  "files": [
+    {
+      "path": "ROOMFLOW-RESEARCH-NOTICE.md",
+      "gitBlob": "ede0788c72b0627261c7086bfa6aad749563391f"
+    },
+    {
+      "path": "apps/cli/Cargo.toml",
+      "gitBlob": "babc880f67d17084e060190eb54318c52ff49d5f"
+    },
+    {
+      "path": "apps/cli/src/main.rs",
+      "gitBlob": "3407b0428a76f1be082670413db07b8a0a8e61f5"
+    },
+    {
+      "path": "crates/audio-codec/Cargo.toml",
+      "gitBlob": "177b0edfee69fa2f1062994c6cdc2515dd8a30f0"
+    },
+    {
+      "path": "crates/audio-codec/src/lib.rs",
+      "gitBlob": "b3ac2e21f311fa87d5b53e7f85b43043838f5051"
+    },
+    {
+      "path": "crates/audio-rtp/Cargo.toml",
+      "gitBlob": "7c442b5ceef5b91d059220f2c4440ccc88cff613"
+    },
+    {
+      "path": "crates/audio-rtp/src/lib.rs",
+      "gitBlob": "4d84e2504136bf44c8d3fa64816def3d7c7da1b7"
+    },
+    {
+      "path": "crates/client/Cargo.toml",
+      "gitBlob": "63f41056be26e20c22c2edc2c299f7c22d981e0f"
+    },
+    {
+      "path": "crates/client/src/aac_disabled.rs",
+      "gitBlob": "8a71904c88e635a50d03f7776ae6a5f24c8e3799"
+    },
+    {
+      "path": "crates/client/src/lib.rs",
+      "gitBlob": "f41fc83de27012412cf43cf8b99bca2708073097"
+    },
+    {
+      "path": "crates/tui/Cargo.toml",
+      "gitBlob": "670481d3441f2103a0cdd37571fbc7136d0b9d8c"
+    },
+    {
+      "path": "crates/tui/src/app.rs",
+      "gitBlob": "63856421132bb40b709598a5524b355a444d8bfc"
+    }
+  ],
+  "status": "PENDING_ACTUAL_WINDOWS_COMPILATION_AND_TARGET_GRAPH",
+  "candidateBinaryExecuted": false,
+  "engineSelected": false
+}

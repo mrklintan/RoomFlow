@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "candidate": "OpenAir",
+  "sourceRepository": "https://github.com/Antoinenz/OpenAir",
+  "sourceCommit": "f874469faf8228f4620abc3cfd3fecc19907bb0a",
+  "rust": "1.99.1",
+  "target": "x86_64-pc-windows-msvc",
+  "package": "openair-cli",
+  "lockSha256": "7566E5501E5BF24E892CA6A1F00F198A5DE3ED5AE2BC8B5FB4783BD5D75D4F86",
+  "lockBytes": 66998,
+  "origin": "Bootstrap artifact, copied without modification",
+  "runUrl": "https://github.com/mrklintan/RoomFlow/actions/runs/40226348957",
+  "runRoomFlowCommit": "ff52899f4a796b734d9e5d60f6fe2e4f538eaf1d",
+  "artifact": "engine-OpenAir-ff52899f4a796b734d9e5d60f6fe2e4f538eaf1d",
+  "resultUtc": "2026-10-25T19:33:59.7528029Z",
+  "metadataExitCode": 0,
+  "bootstrapBuildExitCode": 0,
+  "candidateBinaryExecuted": false,
+  "artifactHashes": {
+    "build.log": "DA19E6826972849596FDA0D37C1154DFFE78C18C2DE5EABC8F1B0A088493857E",
+    "Cargo.lock": "7566E5501E5BF24E892CA6A1F00F198A5DE3ED5AE2BC8B5FB4783BD5D75D4F86",
+    "cpp-toolchain.json": "909CC5CEA1AF03D21D1CF735B673F969561301BCED0C2DF94EC929A756255D4F",
+    "dependencies.json": "3B77951852AD9CCF4A79D7CCC55D8279958C4EFC8C8A8F14979369280EF4786D",
+    "lock-generation.log": "6101DE1EBB1CD211949640E7302B161B40D7CC6FBC08236979BEF034639AFAF2",
+    "metadata-errors.log": "6148CA5779EBC5233A36CE6CD55B2E5E0250FB1B4EA30332DAE0B5213F176D78",
+    "result.json": "41DB98CF74611104D2404A0600840D2AFB343B6920CF2A9388B4B50F5386B9C4",
+    "rustc.txt": "2A9BA90DDC1895FC7B4D94BAEE548AC7947533B6EF348FC9F010AB5D9F3D7898",
+    "rustup.log": "B0BECCFD3816555D1E937BAEBE0FA944F3F8F1902B708554886EC5FCD1B4990B"
+  },
+  "lockAudit": {
+    "packages": 286,
+    "workspacePackages": 13,
+    "cratesIoPackages": 273,
+    "allRegistryChecksumsPresent": true,
+    "metadataPackageSetMatches": true,
+    "dependencyReferencesResolve": true,
+    "alternateRegistryOrGitSources": 0,
+    "scope": "Full metadata graph, not a target-specific SBOM or license clearance"
+  },
+  "committedLockBuildStatus": "PENDING_CI_AFTER_NEW_SOURCE_APPROVAL_AND_FINAL_HANDOFF"
+}

@@ -1,0 +1,1538 @@
+diff --git a/ROOMFLOW-RESEARCH-NOTICE.md b/ROOMFLOW-RESEARCH-NOTICE.md
+new file mode 100644
+index 0000000..d4ae2f8
+--- /dev/null
++++ b/ROOMFLOW-RESEARCH-NOTICE.md
+@@ -0,0 +1,14 @@
++# RoomFlow MF-C01 codec research modification
++
++Changed 2026-10-25 from OpenAir f874469faf8228f4620abc3cfd3fecc19907bb0a.
++Original LICENSE/copyright notices are unchanged; modifications are GPL-3.0-only.
++The MF-C01 build retains real buffered AAC/RTP/client/TUI/fanout source for type checking.
++AAC protocol support is separate from exclusive FDK/MF encoder selection; no fallback exists.
++The original ALAC and FDK experiment patches/receipts remain separate historical controls.
++MF prototype is documented 160 kbps; FDK control retains 256 kbps.
++MF CLI/TUI commands reject before activation. Never execute this candidate or its tests in C01.
++No COM/MF activation, capture, discovery, pairing, device, network, or audio source is exercised.
++Queue and response deadlines cannot interrupt synchronous native calls. Before ANY future native
++activation, an owned disposable helper with parent hard deadline needs separate accepted design.
++Actual codec availability/format/priming/timing/stereo/multiroom/live offset remain unverified.
++No Windows DLL is redistributed and no licensing/distribution clearance is granted.
+diff --git a/apps/cli/Cargo.toml b/apps/cli/Cargo.toml
+index 928c11c..e516b95 100644
+--- a/apps/cli/Cargo.toml
++++ b/apps/cli/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-cli"
+ version.workspace = true
+@@ -10,14 +11,20 @@ name = "openair"
+ path = "src/main.rs"
+ 
+ [dependencies]
+-openair-client = { path = "../../crates/client" }
++openair-client = { path = "../../crates/client", default-features = false }
+ openair-discovery = { path = "../../crates/discovery" }
+ openair-rtsp = { path = "../../crates/rtsp" }
+ openair-core = { path = "../../crates/core" }
+ openair-capture = { path = "../../crates/capture" }
+-openair-tui = { path = "../../crates/tui" }
++openair-tui = { path = "../../crates/tui", default-features = false }
+ tokio.workspace = true
+ tracing.workspace = true
+ tracing-subscriber.workspace = true
+ anyhow.workspace = true
+ ctrlc.workspace = true
++
++[features]
++default = ["aac", "fdk-aac"]
++aac = ["openair-client/aac", "openair-tui/aac"]
++fdk-aac = ["aac", "openair-client/fdk-aac", "openair-tui/fdk-aac"]
++mf-aac = ["aac", "openair-client/mf-aac", "openair-tui/mf-aac"]
+diff --git a/apps/cli/src/main.rs b/apps/cli/src/main.rs
+index c092a64..8aa41d9 100644
+--- a/apps/cli/src/main.rs
++++ b/apps/cli/src/main.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ use anyhow::Result;
+ use std::net::SocketAddr;
+ use std::sync::atomic::{AtomicBool, Ordering};
+@@ -1124,6 +1125,12 @@ fn start_handoff(
+ 
+ #[tokio::main]
+ async fn main() -> Result<()> {
++    if cfg!(feature = "mf-aac") {
++        anyhow::bail!("MF-C01 is compile-only: COM/MF activation and all CLI commands are disabled");
++    }
++    if !cfg!(feature = "aac") {
++        anyhow::bail!("AAC/buffered CLI and TUI are disabled: this is a compile-only ALAC research build; do not execute it");
++    }
+     let raw_args: Vec<String> = std::env::args().skip(1).collect();
+ 
+     // Answered before anything else happens. `--help` should not open a log
+diff --git a/crates/audio-codec/Cargo.toml b/crates/audio-codec/Cargo.toml
+index 2025c35..dd43b78 100644
+--- a/crates/audio-codec/Cargo.toml
++++ b/crates/audio-codec/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-audio-codec"
+ version.workspace = true
+@@ -8,7 +9,16 @@ license.workspace = true
+ [dependencies]
+ openair-core = { path = "../core" }
+ thiserror.workspace = true
+-fdk-aac.workspace = true
++fdk-aac = { workspace = true, optional = true }
+ 
+ [build-dependencies]
+ # cc will be added here when we vendor FDK-AAC / ALAC C sources
++
++[features]
++default = ["aac", "fdk-aac"]
++aac = []
++fdk-aac = ["aac", "dep:fdk-aac"]
++mf-aac = ["aac", "dep:windows"]
++
++[target.'cfg(windows)'.dependencies]
++windows = { version = "=0.54.0", optional = true, features = ["Win32_Foundation", "Win32_System_Com", "Win32_Media_MediaFoundation"] }
+diff --git a/crates/audio-codec/src/encoded.rs b/crates/audio-codec/src/encoded.rs
+new file mode 100644
+index 0000000..a519eb3
+--- /dev/null
++++ b/crates/audio-codec/src/encoded.rs
+@@ -0,0 +1,89 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// RoomFlow MF-C01 research modification, 2026-10-25. Compile only; no activation accepted.
++pub const AAC_FRAMES_PER_PACKET: usize = 1024;
++pub const MAX_UNITS_PER_SUBMISSION: usize = 8;
++pub const MAX_UNIT_BYTES: usize = 65_536;
++
++#[derive(Debug, thiserror::Error)]
++#[error("AAC encoder error: {0}")]
++pub struct AacEncoderError(pub(crate) String);
++
++pub(crate) fn fail(message: impl Into<String>) -> AacEncoderError {
++    AacEncoderError(message.into())
++}
++
++/// An individual compressed access unit, never a concatenation of output samples.
++// Intentionally no Debug implementation: encoded payload bytes are never diagnostic text.
++pub struct AccessUnit {
++    pub payload: Vec<u8>,
++    /// Compressed-stream position. NOT a proven audible PCM origin before priming is measured.
++    pub encoded_origin_samples: u64,
++    pub input_accepted_through: u64,
++    pub native_time_100ns: Option<i64>,
++    pub priming_samples: Option<u32>,
++}
++
++/// Cumulative rational timestamp conversion; no repeated block-duration rounding.
++pub fn sample_time_100ns(position: u64) -> Result<i64, AacEncoderError> {
++    let ticks = u128::from(position).checked_mul(10_000_000).ok_or_else(|| fail("timestamp overflow"))? / 44_100;
++    i64::try_from(ticks).map_err(|_| fail("timestamp out of range"))
++}
++
++/// Only the documented canonical raw LC/44100/stereo/1024 form is accepted by this prototype.
++pub(crate) fn validate_mf_user_data(data: &[u8]) -> Result<(), AacEncoderError> {
++    if data.len() != 14 { return Err(fail("unsupported HEAAC suffix/ASC length")); }
++    let word = |i| u16::from_le_bytes([data[i], data[i + 1]]);
++    if word(0) != 0 || word(2) != 0x29 || word(4) != 0 || word(6) != 0 || data[8..12] != [0; 4] {
++        return Err(fail("unsupported raw AAC header suffix"));
++    }
++    // AOT=2, frequency-index=4, channel-config=2, frameLength/dependsOnCore/extension=0.
++    if data[12..] != [0x12, 0x10] { return Err(fail("ASC is not canonical LC/44100/stereo/1024")); }
++    Ok(())
++}
++
++#[cfg(all(feature = "fdk-aac", not(feature = "mf-aac")))]
++use crate::fdk_backend::Backend;
++#[cfg(all(feature = "mf-aac", not(feature = "fdk-aac"), target_os = "windows"))]
++use crate::mf_backend::Backend;
++
++pub struct AacEncoder {
++    backend: Backend,
++    submitted_samples: u64,
++    emitted_units: u64,
++    poisoned: bool,
++}
++
++impl AacEncoder {
++    pub fn new() -> Result<Self, AacEncoderError> {
++        Ok(Self { backend: Backend::new()?, submitted_samples: 0, emitted_units: 0, poisoned: false })
++    }
++
++    pub fn close(&mut self) -> Result<(), AacEncoderError> {
++        self.poisoned = true;
++        self.backend.close()
++    }
++
++    /// One bounded PCM submission, zero or several independent encoded access units.
++    pub fn encode(&mut self, samples: &[i16]) -> Result<Vec<AccessUnit>, AacEncoderError> {
++        if self.poisoned || samples.len() != AAC_FRAMES_PER_PACKET * 2 {
++            return Err(fail("closed/poisoned encoder or invalid PCM block"));
++        }
++        let origin = self.submitted_samples;
++        self.submitted_samples = origin.checked_add(1024).ok_or_else(|| fail("input position overflow"))?;
++        let result = self.backend.encode(samples, origin);
++        let units = match result {
++            Ok(units) => units,
++            Err(error) => { self.poisoned = true; return Err(error); }
++        };
++        if units.len() > MAX_UNITS_PER_SUBMISSION { self.poisoned = true; return Err(fail("output queue limit")); }
++        for unit in &units {
++            let expected = self.emitted_units.checked_mul(1024).ok_or_else(|| fail("output position overflow"))?;
++            if unit.payload.is_empty() || unit.payload.len() > MAX_UNIT_BYTES || unit.encoded_origin_samples != expected || unit.input_accepted_through > self.submitted_samples {
++                self.poisoned = true;
++                return Err(fail("invalid access unit or accounting"));
++            }
++            self.emitted_units = self.emitted_units.checked_add(1).ok_or_else(|| fail("output count overflow"))?;
++        }
++        Ok(units)
++    }
++}
+diff --git a/crates/audio-codec/src/fdk_backend.rs b/crates/audio-codec/src/fdk_backend.rs
+new file mode 100644
+index 0000000..296b9b7
+--- /dev/null
++++ b/crates/audio-codec/src/fdk_backend.rs
+@@ -0,0 +1,46 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// RoomFlow MF-C01 research modification, 2026-10-25; retains original FDK 256-kbit control.
++use crate::encoded::{fail, AccessUnit, AacEncoderError, MAX_UNITS_PER_SUBMISSION};
++
++pub(crate) struct Backend {
++    inner: fdk_aac::enc::Encoder,
++    accepted: u64,
++    emitted: u64,
++}
++
++impl Backend {
++    pub(crate) fn close(&mut self) -> Result<(), AacEncoderError> { Ok(()) }
++    pub(crate) fn new() -> Result<Self, AacEncoderError> {
++        let inner = fdk_aac::enc::Encoder::new(fdk_aac::enc::EncoderParams {
++            bit_rate: fdk_aac::enc::BitRate::Cbr(256_000), sample_rate: 44100,
++            transport: fdk_aac::enc::Transport::Raw, channels: fdk_aac::enc::ChannelMode::Stereo,
++            audio_object_type: fdk_aac::enc::AudioObjectType::Mpeg4LowComplexity,
++        }).map_err(|e| fail(e.to_string()))?;
++        Ok(Self { inner, accepted: 0, emitted: 0 })
++    }
++
++    pub(crate) fn encode(&mut self, samples: &[i16], origin: u64) -> Result<Vec<AccessUnit>, AacEncoderError> {
++        if origin != self.accepted { return Err(fail("noncontiguous FDK input")); }
++        let mut units = Vec::new();
++        let mut consumed = 0usize;
++        for _ in 0..32 {
++            if consumed == samples.len() { return Ok(units); }
++            let mut bytes = [0u8; 4096];
++            let info = self.inner.encode(&samples[consumed..], &mut bytes).map_err(|e| fail(e.to_string()))?;
++            if info.input_consumed > samples.len() - consumed || info.input_consumed % 2 != 0 || info.output_size > bytes.len() {
++                return Err(fail("invalid FDK progress"));
++            }
++            consumed += info.input_consumed;
++            self.accepted = origin.checked_add((consumed / 2) as u64).ok_or_else(|| fail("FDK position overflow"))?;
++            if info.output_size > 0 {
++                if units.len() == MAX_UNITS_PER_SUBMISSION { return Err(fail("FDK unit queue limit")); }
++                units.push(AccessUnit { payload: bytes[..info.output_size].to_vec(),
++                    encoded_origin_samples: self.emitted.checked_mul(1024).ok_or_else(|| fail("FDK output overflow"))?,
++                    input_accepted_through: self.accepted, native_time_100ns: None, priming_samples: None });
++                self.emitted = self.emitted.checked_add(1).ok_or_else(|| fail("FDK count overflow"))?;
++            }
++            if info.input_consumed == 0 && info.output_size == 0 { return Err(fail("FDK made no progress; input retained until failure")); }
++        }
++        Err(fail("FDK progress limit"))
++    }
++}
+diff --git a/crates/audio-codec/src/lib.rs b/crates/audio-codec/src/lib.rs
+index d66344a..aa88bc8 100644
+--- a/crates/audio-codec/src/lib.rs
++++ b/crates/audio-codec/src/lib.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! Audio codecs for AirPlay streams.
+ //!
+ //! Step 4: minimal ALAC encoder producing *uncompressed* ("verbatim") frames —
+@@ -82,68 +83,23 @@ pub fn alac_encode_verbatim(samples: &[i16]) -> Vec<u8> {
+     w.into_bytes()
+ }
+ 
+-/// Samples per AAC-LC frame at 44100 Hz (buffered AirPlay 2 streams, PT=103).
+-pub const AAC_FRAMES_PER_PACKET: usize = 1024;
+-
+-/// Error wrapper around `fdk_aac::enc::EncoderError` (not `Clone`/`PartialEq`,
+-/// so we can't derive much — just carry the message through).
+-#[derive(Debug, thiserror::Error)]
+-#[error("AAC encoder error: {0}")]
+-pub struct AacEncoderError(String);
+-
+-/// Raw AAC-LC encoder for buffered AirPlay 2 streams (stream type 103).
+-///
+-/// Wraps `fdk_aac::enc::Encoder` configured for 44100 Hz stereo, CBR 256kbps,
+-/// `Transport::Raw` (no ADTS header — the receiver prepends its own). The
+-/// encoder primes internally: the first call(s) to `encode` may return an
+-/// empty `Vec` while it fills its lookahead buffer; callers should skip empty
+-/// outputs and not advance `rtptime` for them. Each non-empty output
+-/// corresponds to exactly one 1024-sample (per channel) input block.
+-pub struct AacEncoder {
+-    inner: fdk_aac::enc::Encoder,
+-}
+-
+-impl AacEncoder {
+-    pub fn new() -> Result<Self, AacEncoderError> {
+-        let inner = fdk_aac::enc::Encoder::new(fdk_aac::enc::EncoderParams {
+-            bit_rate: fdk_aac::enc::BitRate::Cbr(256_000),
+-            sample_rate: 44100,
+-            transport: fdk_aac::enc::Transport::Raw,
+-            channels: fdk_aac::enc::ChannelMode::Stereo,
+-            audio_object_type: fdk_aac::enc::AudioObjectType::Mpeg4LowComplexity,
+-        })
+-        .map_err(|e| AacEncoderError(e.to_string()))?;
+-        Ok(AacEncoder { inner })
+-    }
+-
+-    /// Encode one block of `AAC_FRAMES_PER_PACKET` (1024) interleaved stereo
+-    /// i16 samples (`samples.len()` must be `AAC_FRAMES_PER_PACKET * 2`).
+-    ///
+-    /// Returns the raw AAC-LC frame bytes, or an empty `Vec` while the
+-    /// encoder is still priming (first call(s) only).
+-    pub fn encode(&mut self, samples_1024_stereo: &[i16]) -> Result<Vec<u8>, AacEncoderError> {
+-        debug_assert_eq!(samples_1024_stereo.len(), AAC_FRAMES_PER_PACKET * 2);
+-        let mut output = Vec::new();
+-        let mut out_buf = [0u8; 4096];
+-        let mut consumed_samples = 0usize;
+-        // Loop until the encoder has consumed the entire input block,
+-        // concatenating output (normally this is a single call).
+-        while consumed_samples < samples_1024_stereo.len() {
+-            let info = self
+-                .inner
+-                .encode(&samples_1024_stereo[consumed_samples..], &mut out_buf)
+-                .map_err(|e| AacEncoderError(e.to_string()))?;
+-            output.extend_from_slice(&out_buf[..info.output_size]);
+-            if info.input_consumed == 0 {
+-                // Encoder is priming and consumed nothing on this call but
+-                // also produced no error — avoid spinning forever.
+-                break;
+-            }
+-            consumed_samples += info.input_consumed;
+-        }
+-        Ok(output)
+-    }
+-}
++// MF-C01: aac is protocol capability; exactly one concrete backend is required.
++#[cfg(all(feature = "fdk-aac", feature = "mf-aac"))]
++compile_error!("MF-C01: MF and FDK backends are mutually exclusive");
++#[cfg(all(feature = "aac", not(any(feature = "fdk-aac", feature = "mf-aac"))))]
++compile_error!("MF-C01: buffered AAC requires an explicit backend");
++#[cfg(all(feature = "mf-aac", not(target_os = "windows")))]
++compile_error!("MF-C01: the MF backend requires Windows");
++#[cfg(feature = "aac")]
++mod encoded;
++#[cfg(feature = "aac")]
++pub use encoded::{AccessUnit, AacEncoder, AacEncoderError, AAC_FRAMES_PER_PACKET};
++#[cfg(all(feature = "fdk-aac", not(feature = "mf-aac")))]
++mod fdk_backend;
++#[cfg(all(feature = "mf-aac", not(feature = "fdk-aac"), target_os = "windows"))]
++mod mf_backend;
++#[cfg(all(feature = "mf-aac", not(feature = "fdk-aac"), target_os = "windows"))]
++mod mf_native;
+ 
+ #[cfg(test)]
+ mod tests {
+@@ -201,6 +157,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(all(feature = "aac", feature = "fdk-aac", not(feature = "mf-aac")))]
+     fn aac_encoder_smoke_test() {
+         let mut enc = AacEncoder::new().expect("encoder construction");
+         let mut non_empty_count = 0;
+@@ -216,8 +173,9 @@ mod tests {
+             let out = enc.encode(&samples).expect("encode");
+             if !out.is_empty() {
+                 non_empty_count += 1;
+-                assert!(out.len() < 4096, "frame too large: {}", out.len());
+-                assert!(out.len() > 8, "frame too small: {}", out.len());
++                let bytes: usize = out.iter().map(|unit| unit.payload.len()).sum();
++                assert!(bytes < 4096, "frame too large: {}", bytes);
++                assert!(bytes > 8, "frame too small: {}", bytes);
+             }
+         }
+         assert!(
+diff --git a/crates/audio-codec/src/mf_backend.rs b/crates/audio-codec/src/mf_backend.rs
+new file mode 100644
+index 0000000..5a535e9
+--- /dev/null
++++ b/crates/audio-codec/src/mf_backend.rs
+@@ -0,0 +1,108 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// RoomFlow MF-C01 compile-only research, 2026-10-25. CLI activation is forbidden.
++use crate::encoded::{fail, AccessUnit, AacEncoderError};
++use crate::mf_native::Native;
++use std::sync::{mpsc::{self, Receiver, SyncSender}, Arc, atomic::{AtomicBool, Ordering}};
++use std::thread::JoinHandle;
++use std::time::Duration;
++
++const RESPONSE_LIMIT: Duration = Duration::from_secs(2);
++enum Command {
++    Encode { pcm: Vec<i16>, origin: u64, reply: SyncSender<Result<Vec<AccessUnit>, AacEncoderError>> },
++    Stop,
++}
++
++pub(crate) struct Backend {
++    commands: Option<SyncSender<Command>>,
++    cancel: Arc<AtomicBool>,
++    done: Receiver<Result<(), AacEncoderError>>,
++    thread: Option<JoinHandle<()>>,
++    closed: bool,
++}
++
++impl Backend {
++    pub(crate) fn new() -> Result<Self, AacEncoderError> {
++        let (commands, input) = mpsc::sync_channel(1);
++        let (ready_tx, ready_rx) = mpsc::sync_channel(1);
++        let (done_tx, done) = mpsc::sync_channel(1);
++        let cancel = Arc::new(AtomicBool::new(false));
++        let worker_cancel = Arc::clone(&cancel);
++        // No COM pointer crosses this boundary. Only the owning MTA thread creates/releases it.
++        let thread = std::thread::Builder::new().name("mf-c01-encoder".into()).spawn(move || {
++            let result = run(input, worker_cancel, ready_tx);
++            // run has released Native/MF/COM before completion acknowledgement.
++            let _ = done_tx.send(result);
++        }).map_err(|e| fail(e.to_string()))?;
++        let mut backend = Self { commands: Some(commands), cancel, done, thread: Some(thread), closed: false };
++        match ready_rx.recv_timeout(RESPONSE_LIMIT) {
++            Ok(Ok(())) => Ok(backend),
++            Ok(Err(e)) => { backend.cancel.store(true, Ordering::Release); Err(e) },
++            Err(_) => { backend.cancel.store(true, Ordering::Release); Err(fail("MF initialization timeout; activation remains unaccepted")) }
++        }
++    }
++
++    pub(crate) fn encode(&mut self, samples: &[i16], origin: u64) -> Result<Vec<AccessUnit>, AacEncoderError> {
++        if self.closed || samples.len() != 2048 { return Err(fail("invalid/closed MF submission")); }
++        let (reply, response) = mpsc::sync_channel(1);
++        let command = Command::Encode { pcm: samples.to_vec(), origin, reply };
++        if self.commands.as_ref().ok_or_else(|| fail("MF worker closed"))?.try_send(command).is_err() {
++            self.closed = true;
++            self.cancel.store(true, Ordering::Release);
++            return Err(fail("MF command queue full/disconnected; submission not accepted"));
++        }
++        match response.recv_timeout(RESPONSE_LIMIT) {
++            Ok(result) => { if result.is_err() { self.closed = true; self.cancel.store(true, Ordering::Release); } result },
++            Err(_) => {
++                self.closed = true;
++                self.cancel.store(true, Ordering::Release);
++                // Acceptance is unknown. Never retry this submission or accept another block.
++                Err(fail("MF reply deadline; acceptance unknown, encoder poisoned"))
++            }
++        }
++    }
++
++    pub(crate) fn close(&mut self) -> Result<(), AacEncoderError> {
++        self.closed = true;
++        if let Some(sender) = self.commands.take() {
++            if sender.try_send(Command::Stop).is_err() { self.cancel.store(true, Ordering::Release); }
++        }
++        match self.done.recv_timeout(RESPONSE_LIMIT) {
++            Ok(result) => result,
++            Err(_) => { self.cancel.store(true, Ordering::Release); Err(fail("MF cleanup deadline; native call may still be blocked")) }
++        }
++    }
++}
++
++impl Drop for Backend {
++    fn drop(&mut self) {
++        self.cancel.store(true, Ordering::Release);
++        self.commands.take();
++        if let Some(thread) = self.thread.take() {
++            if thread.is_finished() { let _ = thread.join(); }
++            // Otherwise drop only the handle. The worker retains/releases its own COM lifetime.
++            // Cancellation DOES NOT interrupt a synchronous native call. Before any activation,
++            // an owned disposable helper with a parent hard deadline is a separate mandatory gate.
++        }
++    }
++}
++
++fn run(input: Receiver<Command>, cancel: Arc<AtomicBool>, ready: SyncSender<Result<(), AacEncoderError>>) -> Result<(), AacEncoderError> {
++    let mut native = match Native::new() {
++        Ok(native) => native,
++        Err(e) => { let _ = ready.send(Err(e)); return Err(fail("MF startup failed")); }
++    };
++    if ready.send(Ok(())).is_err() { return Err(fail("MF owner abandoned initialization")); }
++    while !cancel.load(Ordering::Acquire) {
++        match input.recv_timeout(Duration::from_millis(50)) {
++            Ok(Command::Encode { pcm, origin, reply }) => {
++                let result = native.encode(&pcm, origin, &cancel);
++                let failed = result.is_err();
++                if reply.send(result).is_err() || failed { return Err(fail("MF submission failed/abandoned")); }
++            }
++            Ok(Command::Stop) => return native.finish(&cancel),
++            Err(mpsc::RecvTimeoutError::Timeout) => {},
++            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
++        }
++    }
++    Err(fail("MF worker cancelled; no native-interruption guarantee"))
++}
+diff --git a/crates/audio-codec/src/mf_native.rs b/crates/audio-codec/src/mf_native.rs
+new file mode 100644
+index 0000000..66170d3
+--- /dev/null
++++ b/crates/audio-codec/src/mf_native.rs
+@@ -0,0 +1,244 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// RoomFlow MF-C01 research modification, 2026-10-25. Type-check only; never activate in C01.
++use crate::encoded::{fail, sample_time_100ns, validate_mf_user_data, AccessUnit, AacEncoderError, MAX_UNIT_BYTES, MAX_UNITS_PER_SUBMISSION};
++use std::{marker::PhantomData, mem::ManuallyDrop, rc::Rc, sync::atomic::{AtomicBool, Ordering}};
++use windows::{core::IUnknown, Win32::{Media::MediaFoundation::*, System::Com::*}};
++
++const MAX_PUMP_STEPS: usize = 64;
++const MAX_SILENT_ACCEPTS: u32 = 16;
++impl From<windows::core::Error> for AacEncoderError {
++    fn from(error: windows::core::Error) -> Self { fail(format!("MF HRESULT {:?}: {}", error.code(), error)) }
++}
++
++struct ComApartment(PhantomData<Rc<()>>);
++impl ComApartment {
++    fn new() -> Result<Self, AacEncoderError> {
++        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()?; }
++        // Both S_OK and S_FALSE are balanced, and failures never construct this owner.
++        Ok(Self(PhantomData))
++    }
++}
++impl Drop for ComApartment { fn drop(&mut self) { unsafe { CoUninitialize(); } } }
++struct MfPlatform;
++impl MfPlatform { fn new() -> Result<Self, AacEncoderError> { unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET)?; } Ok(Self) } }
++impl Drop for MfPlatform { fn drop(&mut self) { unsafe { let _ = MFShutdown(); } } }
++
++/// Field order releases transform before MF shutdown, then COM uninitialization on this worker.
++pub(crate) struct Native {
++    transform: IMFTransform,
++    input_id: u32,
++    output_id: u32,
++    input_info: MFT_INPUT_STREAM_INFO,
++    accepted: u64,
++    emitted: u64,
++    silent_accepts: u32,
++    ended: bool,
++    _mf: MfPlatform,
++    _com: ComApartment,
++}
++
++impl Native {
++    pub(crate) fn new() -> Result<Self, AacEncoderError> {
++        let com = ComApartment::new()?;
++        let mf = MfPlatform::new()?;
++        unsafe {
++            let transform: IMFTransform = CoCreateInstance(&AACMFTEncoder, None::<&IUnknown>, CLSCTX_INPROC_SERVER)?;
++            let (mut inputs, mut outputs) = (0, 0);
++            transform.GetStreamCount(&mut inputs, &mut outputs)?;
++            if inputs != 1 || outputs != 1 { return Err(fail("unsupported MF stream count")); }
++            let (mut input_ids, mut output_ids) = ([0], [0]);
++            if let Err(e) = transform.GetStreamIDs(&mut input_ids, &mut output_ids) {
++                if e.code().0 != 0x80004001u32 as i32 { return Err(e.into()); }
++                input_ids = [0];
++                output_ids = [0];
++            }
++            let (input_id, output_id) = (input_ids[0], output_ids[0]);
++            let input = MFCreateMediaType()?;
++            input.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
++            input.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_PCM)?;
++            input.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
++            input.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, 44_100)?;
++            input.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
++            input.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 4)?;
++            input.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 176_400)?;
++            let output = MFCreateMediaType()?;
++            output.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
++            output.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_AAC)?;
++            output.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
++            output.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, 44_100)?;
++            output.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
++            output.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 20_000)?; // documented 160-kbit prototype
++            output.SetUINT32(&MF_MT_AAC_PAYLOAD_TYPE, 0)?;
++            output.SetUINT32(&MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, 0x29)?;
++            transform.SetOutputType(output_id, &output, 0)?;
++            transform.SetInputType(input_id, &input, 0)?;
++            validate_output(&transform.GetOutputCurrentType(output_id)?)?;
++            let mut input_info = MFT_INPUT_STREAM_INFO::default();
++            transform.GetInputStreamInfo(input_id, &mut input_info)?;
++            if input_info.cbSize > 4096 || input_info.cbMaxLookahead > 16 * 4096 || input_info.hnsMaxLatency < 0 { return Err(fail("unsupported MF input buffering")); }
++            alignment_mask(input_info.cbAlignment)?;
++            transform.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
++            transform.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
++            Ok(Self { transform, input_id, output_id, input_info, accepted: 0, emitted: 0,
++                silent_accepts: 0, ended: false, _mf: mf, _com: com })
++        }
++    }
++
++    pub(crate) fn encode(&mut self, pcm: &[i16], origin: u64, cancel: &AtomicBool) -> Result<Vec<AccessUnit>, AacEncoderError> {
++        if self.ended || pcm.len() != 2048 || origin != self.accepted { return Err(fail("invalid/noncontiguous MF PCM input")); }
++        let end = origin.checked_add(1024).ok_or_else(|| fail("MF input position overflow"))?;
++        let start_time = sample_time_100ns(origin)?;
++        let duration = sample_time_100ns(end)?.checked_sub(start_time).filter(|v| *v > 0).ok_or_else(|| fail("invalid MF sample duration"))?;
++        let bytes: Vec<u8> = pcm.iter().flat_map(|s| s.to_le_bytes()).collect();
++        let input = unsafe {
++            let buffer = MFCreateAlignedMemoryBuffer(4096, alignment_mask(self.input_info.cbAlignment)?)?;
++            let locked = BufferLock::new(&buffer)?;
++            if locked.max < bytes.len() || locked.pointer.is_null() { return Err(fail("short MF input buffer")); }
++            std::ptr::copy_nonoverlapping(bytes.as_ptr(), locked.pointer, bytes.len());
++            locked.finish()?;
++            buffer.SetCurrentLength(4096)?;
++            let sample = MFCreateSample()?;
++            sample.AddBuffer(&buffer)?;
++            sample.SetSampleTime(start_time)?;
++            sample.SetSampleDuration(duration)?;
++            sample
++        };
++        // input remains owned and unmodified across NOTACCEPTING; never resubmit after success.
++        let mut units = Vec::new();
++        let mut accepted = false;
++        let mut no_progress = 0u32;
++        for _ in 0..MAX_PUMP_STEPS {
++            if cancel.load(Ordering::Acquire) { return Err(fail("MF submission cancelled")); }
++            if !accepted {
++                match unsafe { self.transform.ProcessInput(self.input_id, &input, 0) } {
++                    Ok(()) => { self.accepted = end; accepted = true; },
++                    Err(e) if e.code() == MF_E_NOTACCEPTING => {},
++                    Err(e) => return Err(e.into()),
++                }
++            }
++            let before = units.len();
++            let needs_input = self.pull_one(&mut units)?;
++            if needs_input && accepted {
++                self.silent_accepts = if units.is_empty() { self.silent_accepts + 1 } else { 0 };
++                if self.silent_accepts > MAX_SILENT_ACCEPTS { return Err(fail("MF priming/input buffering bound exceeded")); }
++                return Ok(units);
++            }
++            if needs_input && !accepted && units.len() == before {
++                no_progress += 1;
++                if no_progress >= 4 { return Err(fail("MF NOTACCEPTING/NEED_MORE_INPUT made no progress")); }
++            } else { no_progress = 0; }
++        }
++        Err(fail("MF pump iteration bound exceeded"))
++    }
++
++    /// true means NEED_MORE_INPUT. Every successful sample becomes exactly one AccessUnit.
++    fn pull_one(&mut self, units: &mut Vec<AccessUnit>) -> Result<bool, AacEncoderError> {
++        unsafe {
++            let info = self.transform.GetOutputStreamInfo(self.output_id)?;
++            if info.dwFlags & MFT_OUTPUT_STREAM_LAZY_READ.0 as u32 != 0 { return Err(fail("MF lazy-read output could discard input")); }
++            let provides = info.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32 != 0;
++            let can_provide = info.dwFlags & MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0 as u32 != 0;
++            if info.cbSize as usize > MAX_UNIT_BYTES { return Err(fail("MF output allocation limit")); }
++            let sample = if provides || (can_provide && info.cbSize == 0) { None } else {
++                if info.cbSize == 0 { return Err(fail("MF caller allocation size missing")); }
++                let sample = MFCreateSample()?;
++                sample.AddBuffer(&MFCreateAlignedMemoryBuffer(info.cbSize, alignment_mask(info.cbAlignment)?)?)?;
++                Some(sample)
++            };
++            let mut output = OutputSlot(MFT_OUTPUT_DATA_BUFFER { dwStreamID: self.output_id,
++                pSample: ManuallyDrop::new(sample), dwStatus: 0, pEvents: ManuallyDrop::new(None) });
++            let mut status = 0;
++            let result = self.transform.ProcessOutput(0, std::slice::from_mut(&mut output.0), &mut status);
++            match result {
++                Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => return Ok(true),
++                Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => return Err(fail("MF output stream/format change rejected")),
++                Err(e) => return Err(e.into()),
++                Ok(()) => {},
++            }
++            if output.0.pEvents.is_some() { return Err(fail("unexpected MF output events rejected and released")); }
++            let incomplete = MFT_OUTPUT_DATA_BUFFER_INCOMPLETE.0 as u32;
++            if status != 0 || output.0.dwStatus & !incomplete != 0 { return Err(fail("unsupported MF output status/format change")); }
++            if let Some(sample) = output.take_sample() {
++                if units.len() == MAX_UNITS_PER_SUBMISSION { return Err(fail("MF access-unit queue bound exceeded")); }
++                let total = sample.GetTotalLength()? as usize;
++                let count = sample.GetBufferCount()?;
++                if total == 0 || total > MAX_UNIT_BYTES || count == 0 || count > 16 { return Err(fail("invalid MF output sample size/buffers")); }
++                // Merge buffers of THIS sample only, never distinct compressed samples.
++                let buffer = sample.ConvertToContiguousBuffer()?;
++                let locked = BufferLock::new(&buffer)?;
++                if locked.current != total || locked.pointer.is_null() { return Err(fail("MF sample buffer length mismatch")); }
++                let payload = std::slice::from_raw_parts(locked.pointer, total).to_vec();
++                locked.finish()?;
++                units.push(AccessUnit { payload, encoded_origin_samples: self.emitted.checked_mul(1024).ok_or_else(|| fail("MF output position overflow"))?,
++                    input_accepted_through: self.accepted, native_time_100ns: sample.GetSampleTime().ok(), priming_samples: None });
++                self.emitted = self.emitted.checked_add(1).ok_or_else(|| fail("MF unit counter overflow"))?;
++            }
++            Ok(false) // including INCOMPLETE: keep pulling, bounded by the caller's pump budget
++        }
++    }
++
++    pub(crate) fn finish(&mut self, cancel: &AtomicBool) -> Result<(), AacEncoderError> {
++        unsafe {
++            self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0)?;
++            self.transform.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0)?;
++        }
++        let mut tail = Vec::new();
++        for _ in 0..MAX_PUMP_STEPS {
++            if cancel.load(Ordering::Acquire) { return Err(fail("MF stop cancelled")); }
++            if self.pull_one(&mut tail)? {
++                unsafe { self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0)?; }
++                self.ended = true;
++                return Ok(()); // bounded final tail is intentionally discarded only at Stop
++            }
++        }
++        Err(fail("MF final drain progress bound"))
++    }
++}
++impl Drop for Native {
++    fn drop(&mut self) { if !self.ended { unsafe { let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0); } } }
++}
++
++fn alignment_mask(alignment: u32) -> Result<u32, AacEncoderError> {
++    if alignment == 0 { return Ok(0); }
++    if !alignment.is_power_of_two() || alignment > 65_536 { return Err(fail("invalid MF buffer alignment")); }
++    Ok(alignment - 1)
++}
++
++unsafe fn validate_output(media: &IMFMediaType) -> Result<(), AacEncoderError> {
++    if media.GetGUID(&MF_MT_SUBTYPE)? != MFAudioFormat_AAC || media.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)? != 44100 || media.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)? != 2 || media.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE)? != 16 || media.GetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND)? != 20000 || media.GetUINT32(&MF_MT_AAC_PAYLOAD_TYPE)? != 0 {
++        return Err(fail("MF did not retain required prototype format"));
++    }
++    let size = media.GetBlobSize(&MF_MT_USER_DATA)? as usize;
++    if size > 1024 { return Err(fail("MF format metadata bound")); }
++    let mut blob = vec![0; size];
++    let mut actual = 0;
++    media.GetBlob(&MF_MT_USER_DATA, &mut blob, Some(&mut actual))?;
++    if actual as usize != size { return Err(fail("MF metadata size changed")); }
++    validate_mf_user_data(&blob)
++}
++
++/// Never clone/transmute the generated output record: its references require exactly one release.
++struct OutputSlot(MFT_OUTPUT_DATA_BUFFER);
++impl OutputSlot {
++    unsafe fn take_sample(&mut self) -> Option<IMFSample> {
++        let sample = ManuallyDrop::take(&mut self.0.pSample);
++        self.0.pSample = ManuallyDrop::new(None);
++        sample
++    }
++}
++impl Drop for OutputSlot {
++    fn drop(&mut self) { unsafe { ManuallyDrop::drop(&mut self.0.pSample); ManuallyDrop::drop(&mut self.0.pEvents); } }
++}
++
++struct BufferLock<'a> { buffer: &'a IMFMediaBuffer, pointer: *mut u8, max: usize, current: usize, locked: bool }
++impl<'a> BufferLock<'a> {
++    unsafe fn new(buffer: &'a IMFMediaBuffer) -> Result<Self, AacEncoderError> {
++        let (mut pointer, mut max, mut current) = (std::ptr::null_mut(), 0, 0);
++        buffer.Lock(&mut pointer, Some(&mut max), Some(&mut current))?;
++        let lock = Self { buffer, pointer, max: max as usize, current: current as usize, locked: true };
++        if current > max { return Err(fail("MF current length exceeds capacity")); }
++        Ok(lock)
++    }
++    unsafe fn finish(mut self) -> Result<(), AacEncoderError> { self.locked = false; self.buffer.Unlock()?; Ok(()) }
++}
++impl Drop for BufferLock<'_> { fn drop(&mut self) { if self.locked { unsafe { let _ = self.buffer.Unlock(); } } } }
+diff --git a/crates/audio-rtp/Cargo.toml b/crates/audio-rtp/Cargo.toml
+index 5b06a40..c692506 100644
+--- a/crates/audio-rtp/Cargo.toml
++++ b/crates/audio-rtp/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-audio-rtp"
+ version.workspace = true
+@@ -8,8 +9,14 @@ license.workspace = true
+ [dependencies]
+ openair-core = { path = "../core" }
+ openair-crypto = { path = "../crypto" }
+-openair-audio-codec = { path = "../audio-codec" }
++openair-audio-codec = { path = "../audio-codec", default-features = false }
+ openair-timing = { path = "../timing" }
+ chacha20poly1305.workspace = true
+ thiserror.workspace = true
+ tracing.workspace = true
++
++[features]
++default = ["aac", "fdk-aac"]
++aac = ["openair-audio-codec/aac"]
++fdk-aac = ["aac", "openair-audio-codec/fdk-aac"]
++mf-aac = ["aac", "openair-audio-codec/mf-aac"]
+diff --git a/crates/audio-rtp/src/lib.rs b/crates/audio-rtp/src/lib.rs
+index 8653ce6..4d84e25 100644
+--- a/crates/audio-rtp/src/lib.rs
++++ b/crates/audio-rtp/src/lib.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! RTP packetization + AEAD for AirPlay 2 realtime audio (PT=96), the control
+ //! channel (sync packets, retransmit replies) and packet backlog.
+ //!
+@@ -93,6 +94,7 @@ pub fn build_audio_packet(
+ 
+ /// SSRC for buffered AAC/44100/2 streams (type 103) — shairport-sync's
+ /// `AAC_44100_F24_2`.
++#[cfg(feature = "aac")]
+ pub const AAC_44100_F24_2_SSRC: u32 = 0x1600_0000;
+ 
+ /// Build one encrypted buffered-audio TCP block (stream type 103, AAC-LC).
+@@ -109,6 +111,7 @@ pub const AAC_44100_F24_2_SSRC: u32 = 0x1600_0000;
+ /// ```
+ /// `payload` is one raw AAC-LC frame (no ADTS header — the receiver adds
+ /// it). AAD is the 8 bytes `rtptime || ssrc` (block bytes [4..12]).
++#[cfg(feature = "aac")]
+ pub fn build_buffered_audio_block(
+     cipher: &mut AudioCipher,
+     seq: u32,
+@@ -643,6 +646,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(feature = "aac")]
+     fn buffered_audio_block_layout_and_decrypts() {
+         let shk = [5u8; 32];
+         let mut cipher = AudioCipher::new(&shk);
+diff --git a/crates/client/Cargo.toml b/crates/client/Cargo.toml
+index 4c5f6c5..189d167 100644
+--- a/crates/client/Cargo.toml
++++ b/crates/client/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-client"
+ version.workspace = true
+@@ -11,8 +12,8 @@ openair-discovery = { path = "../discovery" }
+ openair-pairing = { path = "../pairing" }
+ openair-rtsp = { path = "../rtsp" }
+ openair-crypto = { path = "../crypto" }
+-openair-audio-codec = { path = "../audio-codec" }
+-openair-audio-rtp = { path = "../audio-rtp" }
++openair-audio-codec = { path = "../audio-codec", default-features = false }
++openair-audio-rtp = { path = "../audio-rtp", default-features = false }
+ openair-timing = { path = "../timing" }
+ openair-capture = { path = "../capture" }
+ serde.workspace = true
+@@ -24,3 +25,9 @@ async-trait.workspace = true
+ hound.workspace = true
+ plist.workspace = true
+ rubato = "5"
++
++[features]
++default = ["aac", "fdk-aac"]
++aac = ["openair-audio-codec/aac", "openair-audio-rtp/aac"]
++fdk-aac = ["aac", "openair-audio-codec/fdk-aac", "openair-audio-rtp/fdk-aac"]
++mf-aac = ["aac", "openair-audio-codec/mf-aac", "openair-audio-rtp/mf-aac"]
+diff --git a/crates/client/src/aac_disabled.rs b/crates/client/src/aac_disabled.rs
+new file mode 100644
+index 0000000..8a71904
+--- /dev/null
++++ b/crates/client/src/aac_disabled.rs
+@@ -0,0 +1,20 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// RoomFlow research modification, 2026-10-25. No receiver/source work in disabled APIs.
++use super::*;
++
++pub const AAC_DISABLED: &str = "AAC/buffered audio is disabled in this ALAC-only compile research build";
++
++#[allow(unused_variables)]
++pub fn stream_audio_buffered(addr: SocketAddr, device_id: &str, source: &mut dyn AudioSource, volume_db: Option<f32>) -> Result<(), Box<dyn std::error::Error>> {
++    Err(AAC_DISABLED.into())
++}
++
++#[allow(unused_variables)]
++pub fn stream_audio_buffered_with_latency(addr: SocketAddr, device_id: &str, source: &mut dyn AudioSource, volume_db: Option<f32>, latency_ms: u64) -> Result<(), Box<dyn std::error::Error>> {
++    Err(AAC_DISABLED.into())
++}
++
++#[allow(unused_variables)]
++pub fn stream_audio_buffered_multi(targets: &[GroupTarget], source: &mut dyn AudioSource, volume_db: Option<f32>, latency_ms: u64, volume_rx: Option<std::sync::mpsc::Receiver<f32>>, metadata_rx: Option<std::sync::mpsc::Receiver<NowPlaying>>, stats: Option<Arc<StreamStats>>) -> Result<(), Box<dyn std::error::Error>> {
++    Err(AAC_DISABLED.into())
++}
+diff --git a/crates/client/src/lib.rs b/crates/client/src/lib.rs
+index 33332e1..9dd0442 100644
+--- a/crates/client/src/lib.rs
++++ b/crates/client/src/lib.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! High-level streaming API. Step 4 (with PTP pulled forward from Step 6):
+ //! single-device realtime ALAC streaming.
+ //!
+@@ -10,13 +11,12 @@ use std::sync::atomic::Ordering;
+ use std::sync::Arc;
+ use std::time::{Duration, Instant};
+ 
+-use openair_audio_codec::{
+-    alac_encode_verbatim, AacEncoder, AAC_FRAMES_PER_PACKET, FRAMES_PER_PACKET,
+-};
+-use openair_audio_rtp::{
+-    build_audio_packet, build_buffered_audio_block, AudioCipher, ControlChannel, SyncState,
+-    AAC_44100_F24_2_SSRC,
+-};
++use openair_audio_codec::{alac_encode_verbatim, FRAMES_PER_PACKET};
++#[cfg(feature = "aac")]
++use openair_audio_codec::{AacEncoder, AAC_FRAMES_PER_PACKET};
++use openair_audio_rtp::{build_audio_packet, AudioCipher, ControlChannel, SyncState};
++#[cfg(feature = "aac")]
++use openair_audio_rtp::{build_buffered_audio_block, AAC_44100_F24_2_SSRC};
+ use openair_core::metadata::NowPlaying;
+ use openair_core::types::Features;
+ use openair_rtsp::{StreamFormat, StreamSession, TimingConfig};
+@@ -529,6 +529,7 @@ pub fn stream_audio(
+ /// Lead window (in samples) the buffered send loop tries to keep queued
+ /// ahead of wall-clock playback: while `frames_sent - elapsed_frames` is at
+ /// or above this, we sleep briefly instead of encoding/sending more.
++#[cfg(feature = "aac")]
+ const BUFFERED_LEAD_SAMPLES: i64 = 88_200; // 2s @ 44100 Hz
+ 
+ /// The send-ahead window for a given anchor latency, in samples.
+@@ -541,6 +542,7 @@ const BUFFERED_LEAD_SAMPLES: i64 = 88_200; // 2s @ 44100 Hz
+ /// A little beyond the latency itself, so the loop is not gated at exactly the
+ /// depth it is trying to hold — otherwise it spends every window on the
+ /// boundary, alternately sleeping and sending.
++#[cfg(feature = "aac")]
+ fn lead_samples_for(latency_ms: u64) -> i64 {
+     let frames = (latency_ms as i64 * SAMPLE_RATE as i64) / 1000;
+     (frames + frames / 10).max(BUFFERED_LEAD_SAMPLES / 4)
+@@ -550,15 +552,18 @@ fn lead_samples_for(latency_ms: u64) -> i64 {
+ /// buffering) — the realtime pipeline's ~2 s is fixed by protocol constants,
+ /// but the buffered anchor is the sender's choice. 500 ms matches Apple's
+ /// typical buffered latency and is comfortable on a LAN.
++#[cfg(feature = "aac")]
+ const BUFFERED_ANCHOR_LEAD_MS_DEFAULT: u64 = 500;
+ 
+ /// Peak |sample| below which a packet counts as silence, for live-capture
+ /// pause detection (~ -54 dBFS). Real system playback sits far above this;
+ /// a paused source is exact zeros (WASAPI loopback stops delivering, so the
+ /// capture source pads zeros).
++#[cfg(feature = "aac")]
+ const SILENCE_PEAK: u16 = 64;
+ /// How long a live source must stay silent before the AirPlay stream is
+ /// paused (`rate=0`). Auto-resumes (re-anchor) the instant audio returns.
++#[cfg(feature = "aac")]
+ const PAUSE_AFTER_SILENCE: Duration = Duration::from_secs(30);
+ 
+ /// Why this is measured in tens of seconds rather than hundreds of
+@@ -575,6 +580,7 @@ const PAUSE_AFTER_SILENCE: Duration = Duration::from_secs(30);
+ /// music in three rooms and re-anchoring on the way back. The cost of being
+ /// slow to notice a real stop is that receivers hold a silent stream a little
+ /// longer. The cost of being quick is breaking playback every few minutes.
++#[cfg(feature = "aac")]
+ const _: () = assert!(
+     PAUSE_AFTER_SILENCE.as_secs() >= 10,
+     "a threshold short enough to catch a track gap breaks playback every song"
+@@ -583,10 +589,12 @@ const _: () = assert!(
+ /// How many times a dropped receiver is re-established (re-pair → SETUP →
+ /// RECORD → re-anchor) before it is given up on. Only live (capture)
+ /// streams reconnect — a finite tone/file just loses the receiver.
++#[cfg(feature = "aac")]
+ const MAX_RECONNECT_ATTEMPTS: u32 = 3;
+ /// Base backoff between reconnect attempts; attempt N waits N × this so a
+ /// receiver that's briefly off (TV asleep, Wi-Fi blip) is retried soon while
+ /// a truly gone one isn't hammered.
++#[cfg(feature = "aac")]
+ const RECONNECT_BACKOFF: Duration = Duration::from_secs(2);
+ 
+ /// Auto-latency: if the newest queued frame's play-deadline stays within this
+@@ -594,33 +602,41 @@ const RECONNECT_BACKOFF: Duration = Duration::from_secs(2);
+ /// shallow (the network/receiver can't keep up) and the latency is stepped up.
+ /// For a live capture the receiver's jitter buffer is ≈ the anchor latency, so
+ /// a deeper anchor = more headroom.
++#[cfg(feature = "aac")]
+ const UNDERRUN_LEAD_FLOOR: Duration = Duration::from_millis(120);
+ /// How much to raise the anchor latency each time underrun risk is detected.
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_STEP_MS: u64 = 250;
+ 
+ /// Lowest latency a manual change may request. Mirrors the TUI's
+ /// `LATENCY_MIN_MS`; duplicated rather than imported because `client` must not
+ /// depend on `tui`. Below this the anchor sits inside one packet of audio and
+ /// the stream cannot stay ahead of itself.
++#[cfg(feature = "aac")]
+ const LATENCY_FLOOR_MS: u64 = 100;
+ /// Ceiling for auto-raised latency (a bump-only heuristic never lowers it).
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_MAX_MS: u64 = 4000;
+ /// Evaluation window: the minimum lead seen over this span is what's compared
+ /// against the floor, so a single transient dip can't ratchet latency up.
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_WINDOW: Duration = Duration::from_millis(1000);
+ /// Wait this long after a bump before considering another, so the deeper
+ /// buffer has time to fill and stabilise before we judge it again.
++#[cfg(feature = "aac")]
+ const AUTO_LATENCY_COOLDOWN: Duration = Duration::from_secs(5);
+ 
+ /// How often the buffer headroom is written at INFO. Every window would be
+ /// 3600 lines an hour on top of an already large log; every 30 s is enough to
+ /// see a slow decay while staying readable.
++#[cfg(feature = "aac")]
+ const LEAD_LOG_INTERVAL: Duration = Duration::from_secs(30);
+ 
+ /// How often the current track is re-stated to receivers. The first send goes
+ /// out before any audio has, and a receiver may ignore metadata for a stream it
+ /// has not begun rendering; re-sending is ~90 bytes and keeps a late-joining or
+ /// slow-to-start receiver's screen correct.
++#[cfg(feature = "aac")]
+ const METADATA_RESEND_INTERVAL: Duration = Duration::from_secs(10);
+ 
+ /// Stream audio pulled from `source` to `addr` using AirPlay 2's BUFFERED
+@@ -636,6 +652,7 @@ const METADATA_RESEND_INTERVAL: Duration = Duration::from_secs(10);
+ /// The anchor is set once via RTSP (not the control-channel type-215 packets
+ /// realtime uses), so `ControlChannel`'s PTP anchor loop is not spawned here
+ /// — the control port is bound but left idle (SETUP still requires one).
++#[cfg(feature = "aac")]
+ pub fn stream_audio_buffered(
+     addr: SocketAddr,
+     device_id: &str,
+@@ -654,6 +671,7 @@ pub fn stream_audio_buffered(
+ /// [`stream_audio_buffered`] with an explicit anchor lead (end-to-end
+ /// latency) in milliseconds. Values below ~300 ms risk underruns while the
+ /// receiver's clock estimate is still converging.
++#[cfg(feature = "aac")]
+ pub fn stream_audio_buffered_with_latency(
+     addr: SocketAddr,
+     device_id: &str,
+@@ -688,6 +706,7 @@ pub struct GroupTarget {
+ }
+ 
+ /// One receiver's live state inside a (possibly multi-room) buffered stream.
++#[cfg(feature = "aac")]
+ struct BufferedReceiver {
+     name: String,
+     /// Where to reconnect if this receiver drops (live streams only).
+@@ -719,6 +738,7 @@ struct BufferedReceiver {
+ /// SETUP, event channel + SETPEERS done, and the TCP data connection open —
+ /// but NOT yet RECORD'd or anchored (the main loop does those with the live
+ /// anchor baseline so the rejoining receiver lands in sync with the group).
++#[cfg(feature = "aac")]
+ struct PreparedReceiver {
+     name: String,
+     addr: SocketAddr,
+@@ -737,6 +757,7 @@ struct PreparedReceiver {
+ 
+ /// An in-flight reconnect: the background thread sends `Ok(prepared)` on the
+ /// first successful attempt or `Err(())` once it gives up.
++#[cfg(feature = "aac")]
+ struct ReconnectHandle {
+     name: String,
+     trim_db: f32,
+@@ -751,6 +772,7 @@ struct ReconnectHandle {
+ /// Do the slow part of establishing a receiver (pair → SETUP → event →
+ /// SETPEERS → TCP connect to dataPort). Shared by fresh setup and reconnect.
+ /// Returns everything the caller needs to RECORD + anchor + start the writer.
++#[cfg(feature = "aac")]
+ fn prepare_receiver(
+     target_addr: SocketAddr,
+     device_id: &str,
+@@ -793,6 +815,7 @@ fn prepare_receiver(
+ /// first success (or final failure) back to the main loop. Runs off the audio
+ /// thread so healthy receivers keep playing uninterrupted during the
+ /// seconds-long re-pair/SETUP.
++#[cfg(feature = "aac")]
+ fn spawn_reconnect(
+     addr: SocketAddr,
+     device_id: String,
+@@ -832,6 +855,7 @@ fn spawn_reconnect(
+ /// Spawn the per-receiver TCP writer thread: it drains its bounded queue and
+ /// writes each encrypted block to `stream`, exiting (which the main loop sees
+ /// as a drop) on the first write error.
++#[cfg(feature = "aac")]
+ fn spawn_writer(
+     mut stream: TcpStream,
+     name: String,
+@@ -858,6 +882,7 @@ fn spawn_writer(
+ /// lands in sync with whoever's still playing), match volume/pause state, and
+ /// start its writer. Returns `None` if RECORD or the anchor fails.
+ #[allow(clippy::too_many_arguments)]
++#[cfg(feature = "aac")]
+ fn finish_reconnect(
+     ptp: &PtpMaster,
+     prep: PreparedReceiver,
+@@ -913,6 +938,7 @@ fn finish_reconnect(
+ /// Remove dropped receivers from `group`; for live streams schedule a
+ /// background reconnect for each so a receiver that briefly disappears (TV
+ /// asleep, Wi-Fi blip) rejoins automatically.
++#[cfg(feature = "aac")]
+ fn reap_dead(
+     group: &mut Vec<BufferedReceiver>,
+     handles: &mut Vec<ReconnectHandle>,
+@@ -948,6 +974,7 @@ fn reap_dead(
+     }
+ }
+ 
++#[cfg(feature = "aac")]
+ impl BufferedReceiver {
+     /// Queue an encrypted block, waiting up to ~1 s if the receiver's TCP
+     /// window is momentarily stalled. A receiver that stays stalled (or
+@@ -1016,6 +1043,7 @@ impl BufferedReceiver {
+ /// Raising the latency and recovering the lead are two different things.
+ /// Raising buys margin for *next* time; re-anchoring is what fixes *this*
+ /// time. Only the first has a ceiling.
++#[cfg(feature = "aac")]
+ fn underrun_response(min_lead_ns: i64, current_latency: u64, cooldown_ok: bool) -> Option<u64> {
+     if min_lead_ns >= UNDERRUN_LEAD_FLOOR.as_nanos() as i64 || !cooldown_ok {
+         return None;
+@@ -1057,6 +1085,7 @@ fn underrun_response(min_lead_ns: i64, current_latency: u64, cooldown_ok: bool)
+ ///
+ /// A receiver that cannot be re-anchored is marked dead; the caller is expected
+ /// to `reap_dead` afterwards.
++#[cfg(feature = "aac")]
+ fn re_anchor_group(
+     ptp: &PtpMaster,
+     group: &mut [BufferedReceiver],
+@@ -1076,6 +1105,7 @@ fn re_anchor_group(
+     t_local
+ }
+ 
++#[cfg(feature = "aac")]
+ fn anchor_receiver(
+     ptp: &PtpMaster,
+     r: &mut BufferedReceiver,
+@@ -1101,6 +1131,7 @@ fn anchor_receiver(
+ /// Our-clock instant (ns) at which stream position `rtptime` is scheduled to
+ /// play, per the current group anchor line `(anchor_rtptime → anchor_t_local)`.
+ /// Used by auto-latency to measure how much buffer headroom is left.
++#[cfg(feature = "aac")]
+ fn play_deadline_ns(anchor_t_local: u64, anchor_rtptime: u32, rtptime: u32) -> u64 {
+     let dframes = u64::from(rtptime.wrapping_sub(anchor_rtptime));
+     anchor_t_local + dframes * 1_000_000_000 / SAMPLE_RATE as u64
+@@ -1110,6 +1141,7 @@ fn play_deadline_ns(anchor_t_local: u64, anchor_rtptime: u32, rtptime: u32) -> u
+ /// recent dBFS value (last-wins) or `None` if the channel was empty. Coalescing
+ /// to the newest avoids a backlog of stale `set_volume` calls if the user
+ /// sweeps the slider faster than the loop iterates.
++#[cfg(feature = "aac")]
+ fn drain_latest_volume(rx: &std::sync::mpsc::Receiver<f32>) -> Option<f32> {
+     let mut latest = None;
+     while let Ok(db) = rx.try_recv() {
+@@ -1121,6 +1153,7 @@ fn drain_latest_volume(rx: &std::sync::mpsc::Receiver<f32>) -> Option<f32> {
+ /// Drain all pending now-playing updates, returning only the most recent.
+ /// Track changes are rare, but coalescing keeps a burst from queueing several
+ /// round-trips on the RTSP control channel.
++#[cfg(feature = "aac")]
+ fn drain_latest_metadata(rx: &std::sync::mpsc::Receiver<NowPlaying>) -> Option<NowPlaying> {
+     let mut latest = None;
+     while let Ok(v) = rx.try_recv() {
+@@ -1137,6 +1170,7 @@ fn drain_latest_metadata(rx: &std::sync::mpsc::Receiver<NowPlaying>) -> Option<N
+ /// between the two is three orders of magnitude, and it should be impossible
+ /// to pick the wrong one by accident.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[cfg(feature = "aac")]
+ enum Artwork {
+     Include,
+     Skip,
+@@ -1153,10 +1187,12 @@ enum Artwork {
+ /// getting it wrong is not a wrong picture, it is megabytes of control-channel
+ /// traffic competing with the audio deadlines.
+ #[derive(Debug, Default)]
++#[cfg(feature = "aac")]
+ struct ArtworkSchedule {
+     resent: bool,
+ }
+ 
++#[cfg(feature = "aac")]
+ impl ArtworkSchedule {
+     /// A new track: send the art, and arm one restatement.
+     fn track_changed(&mut self) -> Artwork {
+@@ -1187,6 +1223,7 @@ impl ArtworkSchedule {
+ 
+ /// What the metadata tick should do this time round the loop.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[cfg(feature = "aac")]
+ enum MetadataPush {
+     /// Send nothing.
+     None,
+@@ -1202,6 +1239,7 @@ enum MetadataPush {
+ /// are all about metadata being switched off and back on, which is exactly
+ /// where an in-loop version went wrong and where an in-loop test could not
+ /// reach.
++#[cfg(feature = "aac")]
+ fn plan_metadata(
+     enabled: bool,
+     new_track: bool,
+@@ -1233,6 +1271,7 @@ fn plan_metadata(
+ /// Failures are logged and swallowed: a receiver that rejects metadata (or
+ /// artwork specifically — Shairport may not accept images) must keep playing
+ /// audio. The screen is never worth the stream.
++#[cfg(feature = "aac")]
+ fn send_metadata(r: &mut BufferedReceiver, np: &NowPlaying, rtptime: u32, artwork: Artwork) {
+     let dmap = openair_rtsp::dmap::encode_now_playing(&np.title, &np.artist, &np.album);
+     // Log the exact bundle: the receiver answers 200 OK even when it declines to
+@@ -1267,6 +1306,7 @@ fn send_metadata(r: &mut BufferedReceiver, np: &NowPlaying, rtptime: u32, artwor
+ /// Failure is logged and swallowed — a receiver that rejects a volume change
+ /// must keep playing. Being at the wrong level is a nuisance; going silent is a
+ /// bug.
++#[cfg(feature = "aac")]
+ fn apply_volume(r: &mut BufferedReceiver, master_db: Option<f32>) {
+     let Some(master) = master_db else { return };
+     // -144 is the AirPlay "muted" sentinel; clamping to it means a deep trim
+@@ -1283,6 +1323,7 @@ fn apply_volume(r: &mut BufferedReceiver, master_db: Option<f32>) {
+ /// failure, drop the receiver if it is unrecoverable, never take the stream
+ /// down. A UI control that misfires must not cost the user their audio.
+ #[allow(clippy::too_many_arguments)]
++#[cfg(feature = "aac")]
+ fn apply_command(
+     cmd: stats::StreamCommand,
+     group: &mut Vec<BufferedReceiver>,
+@@ -1370,6 +1411,7 @@ fn apply_command(
+ /// Snapshot the group for an observer: the receivers currently streaming, plus
+ /// one entry per reconnect still in flight so a dropped receiver stays visible
+ /// rather than vanishing from the list while it recovers.
++#[cfg(feature = "aac")]
+ fn receiver_stats(
+     group: &[BufferedReceiver],
+     handles: &[ReconnectHandle],
+@@ -1434,6 +1476,7 @@ fn receiver_stats(
+ 
+ /// Send the periodic `/feedback` keepalive to every live receiver every ~2 s
+ /// (also keeps a paused stream's session from timing out).
++#[cfg(feature = "aac")]
+ fn service_feedback(group: &mut [BufferedReceiver], last: &mut Instant) {
+     if last.elapsed() >= Duration::from_secs(2) {
+         for r in group.iter_mut() {
+@@ -1466,6 +1509,7 @@ fn service_feedback(group: &mut [BufferedReceiver], last: &mut Instant) {
+ /// If `volume_rx` is `Some` (the `--handoff` feature), mirrored-volume updates
+ /// (dBFS) drained from it each loop iteration are applied to every receiver,
+ /// overriding the initial `volume_db` seed from the first update onward.
++#[cfg(feature = "aac")]
+ pub fn stream_audio_buffered_multi(
+     targets: &[GroupTarget],
+     source: &mut dyn AudioSource,
+@@ -1940,129 +1984,143 @@ pub fn stream_audio_buffered_multi(
+         // encode but still advance the stream position below, so the anchor
+         // line stays valid and a rejoining receiver lands in sync.
+         if !group.is_empty() {
+-            let aac_frame = encoder.encode(&samples)?;
+-            if aac_frame.is_empty() {
+-                // Encoder still priming: no output yet, don't advance rtptime.
++            let access_units = encoder.encode(&samples)?;
++            if access_units.is_empty() {
++                // Input accepted/priming tracked separately; no compressed timeline advance.
++                service_feedback(&mut group, &mut last_feedback);
+                 continue;
+             }
+-            for r in &mut group {
+-                if !r.alive {
+-                    continue;
++            // MF-C01: retain real buffered fanout, with one packet per access unit.
++            for unit in access_units {
++                trace!(encoded_origin_samples = unit.encoded_origin_samples,
++                    accepted_input_through = unit.input_accepted_through,
++                    native_time_100ns = ?unit.native_time_100ns,
++                    priming_known = unit.priming_samples.is_some(),
++                    "MF-C01 sample accounting; audible origin remains unvalidated");
++                let aac_frame = unit.payload;
++                for r in &mut group {
++                    if !r.alive {
++                        continue;
++                    }
++                    let block = build_buffered_audio_block(
++                        &mut r.cipher,
++                        seq,
++                        rtptime,
++                        AAC_44100_F24_2_SSRC,
++                        &aac_frame,
++                    );
++                    r.queue(block);
+                 }
+-                let block = build_buffered_audio_block(
+-                    &mut r.cipher,
+-                    seq,
+-                    rtptime,
+-                    AAC_44100_F24_2_SSRC,
+-                    &aac_frame,
+-                );
+-                r.queue(block);
+-            }
+-            // Receivers that just dropped go to background reconnect.
+-            reap_dead(&mut group, &mut handles, reconnect);
+-
+-            if let Some(s) = &stats {
+-                // Total payload actually put on the wire: the same AAC frame is
+-                // sent to every live receiver, so three rooms cost three times
+-                // one room. Reporting a single receiver's share made the
+-                // dashboard read a third of reality on a three-room group,
+-                // which is not what anyone comparing against their network
+-                // monitor expects.
+-                let alive = group.iter().filter(|r| r.alive).count().max(1) as u64;
+-                s.add_bytes(aac_frame.len() as u64 * alive);
+-                // Rebuilt here rather than inside `reap_dead` and the reconnect
+-                // path: this is the one place that sees the group after every
+-                // change, so the view cannot drift out of step with reality.
+-                s.set_receivers(receiver_stats(
+-                    &group,
+-                    &handles,
+-                    reconnect,
+-                    &failed,
+-                    current_latency,
+-                ));
+-            }
++                // Receivers that just dropped go to background reconnect.
++                reap_dead(&mut group, &mut handles, reconnect);
+ 
+-            // Auto-latency: how much headroom does the just-queued frame have
+-            // before its play deadline? Track the window minimum.
+-            let deadline = play_deadline_ns(anchor_t_local, anchor_rtptime, rtptime) as i64;
+-            let now = ptp_now_ns() as i64;
+-            let lead = deadline - now;
+-            min_lead_ns = min_lead_ns.min(lead);
+-            if let Some(s) = &stats {
+-                s.record_lead_ms(lead / 1_000_000);
+-            }
+-            // The group shares one anchor line, but each receiver plays at its
+-            // own offset, so their deadlines differ. Recorded per receiver so a
+-            // UI can show which room is running dry rather than only that the
+-            // group is.
+-            for r in &mut group {
+-                if r.alive {
+-                    r.lead_ms = Some((lead + r.offset_ns) / 1_000_000);
++                if let Some(s) = &stats {
++                    // Total payload actually put on the wire: the same AAC frame is
++                    // sent to every live receiver, so three rooms cost three times
++                    // one room. Reporting a single receiver's share made the
++                    // dashboard read a third of reality on a three-room group,
++                    // which is not what anyone comparing against their network
++                    // monitor expects.
++                    let alive = group.iter().filter(|r| r.alive).count().max(1) as u64;
++                    s.add_bytes(aac_frame.len() as u64 * alive);
++                    // Rebuilt here rather than inside `reap_dead` and the reconnect
++                    // path: this is the one place that sees the group after every
++                    // change, so the view cannot drift out of step with reality.
++                    s.set_receivers(receiver_stats(
++                        &group,
++                        &handles,
++                        reconnect,
++                        &failed,
++                        current_latency,
++                    ));
+                 }
+-            }
+ 
+-            if window_start.elapsed() >= AUTO_LATENCY_WINDOW {
+-                let cooldown_ok = last_bump.elapsed() >= AUTO_LATENCY_COOLDOWN;
+-                if let Some(next_latency) =
+-                    underrun_response(min_lead_ns, current_latency, cooldown_ok)
+-                {
+-                    let old = current_latency;
+-                    current_latency = next_latency;
+-                    if current_latency > old {
+-                        warn!(
+-                            from_ms = old,
+-                            to_ms = current_latency,
+-                            min_lead_ms = min_lead_ns / 1_000_000,
+-                            "underrun risk — raising latency"
+-                        );
+-                    } else {
+-                        // Already at the ceiling. Re-anchoring still matters —
+-                        // it is what gives back the lead a stall consumed.
+-                        warn!(
++                // Auto-latency: how much headroom does the just-queued frame have
++                // before its play deadline? Track the window minimum.
++                let deadline = play_deadline_ns(anchor_t_local, anchor_rtptime, rtptime) as i64;
++                let now = ptp_now_ns() as i64;
++                let lead = deadline - now;
++                min_lead_ns = min_lead_ns.min(lead);
++                if let Some(s) = &stats {
++                    s.record_lead_ms(lead / 1_000_000);
++                }
++                // The group shares one anchor line, but each receiver plays at its
++                // own offset, so their deadlines differ. Recorded per receiver so a
++                // UI can show which room is running dry rather than only that the
++                // group is.
++                for r in &mut group {
++                    if r.alive {
++                        r.lead_ms = Some((lead + r.offset_ns) / 1_000_000);
++                    }
++                }
++
++                if window_start.elapsed() >= AUTO_LATENCY_WINDOW {
++                    let cooldown_ok = last_bump.elapsed() >= AUTO_LATENCY_COOLDOWN;
++                    if let Some(next_latency) =
++                        underrun_response(min_lead_ns, current_latency, cooldown_ok)
++                    {
++                        let old = current_latency;
++                        current_latency = next_latency;
++                        if current_latency > old {
++                            warn!(
++                                from_ms = old,
++                                to_ms = current_latency,
++                                min_lead_ms = min_lead_ns / 1_000_000,
++                                "underrun risk — raising latency"
++                            );
++                        } else {
++                            // Already at the ceiling. Re-anchoring still matters —
++                            // it is what gives back the lead a stall consumed.
++                            warn!(
++                                latency_ms = current_latency,
++                                min_lead_ms = min_lead_ns / 1_000_000,
++                                "underrun risk at maximum latency — re-anchoring"
++                            );
++                        }
++                        // Re-anchor the group deeper: current head plays
++                        // `current_latency` from now, giving the receiver buffer
++                        // room to refill. Unconditional, unlike the raise above.
++                        let t_local =
++                            re_anchor_group(&ptp, &mut group, current_latency, rtptime, "auto-latency");
++                        reap_dead(&mut group, &mut handles, reconnect);
++                        anchor_t_local = t_local;
++                        anchor_rtptime = rtptime;
++                        last_bump = Instant::now();
++                        if let Some(s) = &stats {
++                            s.set_latency_ms(current_latency);
++                        }
++                    }
++                    // The number the dashboard shows as buffer headroom, which
++                    // until now existed only on screen: a multi-hour log of a
++                    // session where it visibly decayed to negative could not say
++                    // so, because nothing ever wrote it down.
++                    let lead_ms = min_lead_ns / 1_000_000;
++                    if last_lead_log.elapsed() >= LEAD_LOG_INTERVAL {
++                        info!(
++                            min_lead_ms = lead_ms,
+                             latency_ms = current_latency,
+-                            min_lead_ms = min_lead_ns / 1_000_000,
+-                            "underrun risk at maximum latency — re-anchoring"
++                            receivers = group.iter().filter(|r| r.alive).count(),
++                            "buffer headroom"
+                         );
++                        last_lead_log = Instant::now();
++                    } else {
++                        debug!(min_lead_ms = lead_ms, "buffer headroom");
+                     }
+-                    // Re-anchor the group deeper: current head plays
+-                    // `current_latency` from now, giving the receiver buffer
+-                    // room to refill. Unconditional, unlike the raise above.
+-                    let t_local =
+-                        re_anchor_group(&ptp, &mut group, current_latency, rtptime, "auto-latency");
+-                    reap_dead(&mut group, &mut handles, reconnect);
+-                    anchor_t_local = t_local;
+-                    anchor_rtptime = rtptime;
+-                    last_bump = Instant::now();
+-                    if let Some(s) = &stats {
+-                        s.set_latency_ms(current_latency);
+-                    }
+-                }
+-                // The number the dashboard shows as buffer headroom, which
+-                // until now existed only on screen: a multi-hour log of a
+-                // session where it visibly decayed to negative could not say
+-                // so, because nothing ever wrote it down.
+-                let lead_ms = min_lead_ns / 1_000_000;
+-                if last_lead_log.elapsed() >= LEAD_LOG_INTERVAL {
+-                    info!(
+-                        min_lead_ms = lead_ms,
+-                        latency_ms = current_latency,
+-                        receivers = group.iter().filter(|r| r.alive).count(),
+-                        "buffer headroom"
+-                    );
+-                    last_lead_log = Instant::now();
+-                } else {
+-                    debug!(min_lead_ms = lead_ms, "buffer headroom");
+-                }
+ 
+-                min_lead_ns = i64::MAX;
+-                window_start = Instant::now();
++                    min_lead_ns = i64::MAX;
++                    window_start = Instant::now();
++                }
++                seq = seq.wrapping_add(1);
++                rtptime = rtptime.wrapping_add(AAC_FRAMES_PER_PACKET as u32);
++                frames_sent += AAC_FRAMES_PER_PACKET as i64;
+             }
++        } else {
++            // Retain upstream empty-group behavior; no encoder reset/flush is introduced.
++            seq = seq.wrapping_add(1);
++            rtptime = rtptime.wrapping_add(AAC_FRAMES_PER_PACKET as u32);
++            frames_sent += AAC_FRAMES_PER_PACKET as i64;
+         }
+ 
+-        seq = seq.wrapping_add(1);
+-        rtptime = rtptime.wrapping_add(AAC_FRAMES_PER_PACKET as u32);
+-        frames_sent += AAC_FRAMES_PER_PACKET as i64;
+-
+         service_feedback(&mut group, &mut last_feedback);
+     }
+ 
+@@ -2083,6 +2141,9 @@ pub fn stream_audio_buffered_multi(
+         std::thread::sleep(wait);
+     }
+ 
++    // MF-C01: finish every receiver even if the bounded encoder close fails.
++    // The owner response deadline is not a native hard-timeout guarantee.
++    let encoder_close_result = encoder.close();
+     info!("stream finished, tearing down");
+     for r in &mut group {
+         r.finish();
+@@ -2090,6 +2151,7 @@ pub fn stream_audio_buffered_multi(
+     if let Some(s) = &stats {
+         s.mark_ended();
+     }
++    encoder_close_result?;
+     Ok(())
+ }
+ 
+@@ -2114,7 +2176,7 @@ fn rand_seq() -> u16 {
+         & 0xFFFF) as u16
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, feature = "aac"))]
+ mod tests {
+     use super::*;
+ 
+@@ -2625,3 +2687,8 @@ mod tests {
+         assert!(lead_samples_for(100) > 0);
+     }
+ }
++
++#[cfg(not(feature = "aac"))]
++mod aac_disabled;
++#[cfg(not(feature = "aac"))]
++pub use aac_disabled::{stream_audio_buffered, stream_audio_buffered_with_latency, stream_audio_buffered_multi};
+diff --git a/crates/tui/Cargo.toml b/crates/tui/Cargo.toml
+index fc068c9..2060d00 100644
+--- a/crates/tui/Cargo.toml
++++ b/crates/tui/Cargo.toml
+@@ -1,3 +1,4 @@
++# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ [package]
+ name = "openair-tui"
+ version.workspace = true
+@@ -6,7 +7,7 @@ authors.workspace = true
+ license.workspace = true
+ 
+ [dependencies]
+-openair-client = { path = "../client" }
++openair-client = { path = "../client", default-features = false }
+ openair-discovery = { path = "../discovery" }
+ openair-core = { path = "../core" }
+ ratatui.workspace = true
+@@ -15,3 +16,9 @@ tracing.workspace = true
+ tracing-subscriber.workspace = true
+ serde = { workspace = true }
+ serde_json.workspace = true
++
++[features]
++default = ["aac", "fdk-aac"]
++aac = ["openair-client/aac"]
++fdk-aac = ["aac", "openair-client/fdk-aac"]
++mf-aac = ["aac", "openair-client/mf-aac"]
+diff --git a/crates/tui/src/app.rs b/crates/tui/src/app.rs
+index 4a634dc..db0c71f 100644
+--- a/crates/tui/src/app.rs
++++ b/crates/tui/src/app.rs
+@@ -1,3 +1,4 @@
++// RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+ //! The application shell: one terminal session, one event loop, many screens.
+ //!
+ //! Before this existed the TUI was two islands with the command line in
+@@ -1003,6 +1004,10 @@ impl<'a> App<'a> {
+ 
+     /// Start the run: pair anything that needs it first, then connect.
+     fn begin(&mut self, targets: Vec<GroupTarget>, needs_pairing: Vec<PendingPair>) {
++        if !cfg!(feature = "aac") || cfg!(feature = "mf-aac") {
++            tracing::error!("MF-C01/ALAC compile-only TUI launch is disabled");
++            return;
++        }
+         if needs_pairing.is_empty() {
+             self.start_stream(targets);
+             return;
+@@ -1015,6 +1020,10 @@ impl<'a> App<'a> {
+     }
+ 
+     fn start_stream(&mut self, targets: Vec<GroupTarget>) {
++        if !cfg!(feature = "aac") || cfg!(feature = "mf-aac") {
++            tracing::error!("MF-C01/ALAC compile-only TUI launch is disabled");
++            return;
++        }
+         let stats = StreamStats::new(self.settings.latency_ms);
+         let stop = Arc::new(AtomicBool::new(false));
+         let device_ids: HashMap<SocketAddr, String> = targets

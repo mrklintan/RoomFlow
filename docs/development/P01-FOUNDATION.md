@@ -1,90 +1,65 @@
-# P01 – byggbar grund
+# P01 — buildable foundation
 
-P01 innehåller kontrakt, livscykel, ett svenskt WPF-fönster och Windows-CI. Upptäckt,
-parkoppling, ljudöverföring, live-delay, Windowsljud och routing är **inte implementerade**.
-Normal app visar en tom mottagarmodell och tydlig tillgänglighetsstatus. Inga nätverks-
-eller routingoperationer körs vid start. Starta/Stoppa är inaktiva. Krysset och Avsluta
-avslutar via koordinatorn. Minimera-knappen är tillfälligt avstängd; systemfält,
-responsiv layout och full DPI/tangentbords-/skärmläsaracceptans hör till P06.
+This guide describes the P01 foundation; current discovery behavior is documented in
+[P02-DISCOVERY](P02-DISCOVERY.md). P01 established contracts, session lifetime, a WPF window and
+Windows CI. Pairing, real audio, live delay and routing remain unimplemented. The product UI now
+uses English by [ADR 0006](../decisions/0006-english-product-language.md), superseding the earlier
+Swedish UI choice. Start/Stop remain disabled; Exit/close performs cleanup. Tray, responsive layout
+and full DPI/keyboard/screen-reader acceptance remain P06.
 
-## Bygga och verifiera
+## Build and verify
 
-Windows 11 x64, .NET SDK 10.0.402 och PowerShell 7 används lokalt. CI kör Windows Server
-2025 för byggkontroller; det ersätter inte Windows 11- eller ren-maskin-acceptansen.
-Kör från repots rot:
+Windows 11 x64, .NET SDK 10.0.402 and PowerShell 7 are used locally. CI uses Windows Server 2025;
+it does not replace Windows 11/clean-machine acceptance. From the repository root:
 
 ```powershell
 pwsh -NoProfile -File tools/Validate.ps1
 ```
 
-Skriptet kör låst restore, Release-build, xUnit-kontraktstester, explicit self-contained
-win-x64-publish, runtime-/PE-inspektion samt lokalt WPF-start/stängningsprov. Varje
-körning får en ny katalog under `artifacts/validation-<UTC>/`; inga tidigare prov raderas.
-`artifacts/latest-validation.json` pekar på senaste lyckade körning. Evidensen innehåller
-kommandon, exitkoder, SDK-info, TRX, fullständigt SHA-256-filmanifest, runtimeversioner,
-beroendeförteckning och Git-SHA inklusive markering om arbetskatalogen var smutsig.
-CI hoppar uttryckligen över GUI-provet. Publicerad mapp är ett osignerat utvecklingsbygge,
-inte slutdistribution. P08 kräver separat prov på Windows 11 utan installerad .NET.
+The script performs locked restore, Release build, xUnit tests, explicit self-contained win-x64
+publish, runtime/PE inspection and local WPF startup/close smoke. Each run retains a new
+`artifacts/validation-<UTC>/` directory. `artifacts/latest-validation.json` points to the last
+successful run. Evidence includes commands/exit codes, SDK, TRX, full SHA-256 manifest, runtime
+versions, package inventory and source SHA/dirty status. CI skips the GUI test explicitly.
+The unsigned development package is not a final distribution. P08 requires Windows 11 without .NET.
 
-SDK väljs med `global.json`: 10.0.402, `latestPatch`, inga förhandsversioner. Enbart
-nyare patchar inom 10.0.4xx tillåts; ingen automatisk övergång till nytt feature-band.
-CI installerar angiven SDK genom `global-json-file`, och skriptet kontrollerar vald
-version. Runtimeversion följer SDK:ns runtime pack och redovisas i manifestet. En ny
-SDK-patch kräver nytt bygge och verifiering. NuGet har exakta direkta testpaketversioner,
-incheckade `packages.lock.json` och `--locked-mode`. Appens moduler saknar externa
-paketreferenser. GitHub Actions är låsta till fullständiga commit-ID:n. SDK-policy och
-explicit self-contained följer [Microsofts SDK-dokumentation](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json)
-och [publishdokumentation](https://learn.microsoft.com/en-us/dotnet/core/deploying/).
+`global.json` selects 10.0.402 with latestPatch, no prereleases: only newer 10.0.4xx patches, not a
+new feature band. CI installs via global-json-file; Validate checks the SDK. Runtime follows its
+pack and is recorded. SDK changes require a new build. NuGet test packages have exact versions,
+committed packages.lock.json and --locked-mode. App modules have no external package references.
+GitHub Actions use full commit pins. See [SDK policy](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json)
+and [self-contained publishing](https://learn.microsoft.com/en-us/dotnet/core/deploying/).
 
-## Kodgränser och testbevis
+## Boundaries and test evidence
 
-- Core: immutabla mottagar-ID:n/urval, ljudformat/ägd frame-kopia, volym och delay,
-  strukturerade fel och tjänstekontrakt. Inga UI-, nätverks- eller COM-referenser.
-- Application: en pipeline per uttryckligt Start. Dubbla startkommandon delar pågående
-  start. Stop/Close avbryter förberedelse och väntar innan Stop/Restore. Cancel av en
-  Stop/Close-väntare lämnar städningen igång. Misslyckad städning spärrar ny Start tills
-  användaren uttryckligen upprepat Stop. Close stänger permanent för nya starter.
-- AirPlay/WindowsAudio: explicit otillgängliga adapterskelett; inga simulerade framgångar.
-- App: svensk statisk MVVM-vy och fönsterlivscykel. Inga sparade val eller autostart.
-- Tests: tydligt märkta testdubblar för konkurrens/avbrytning/rollback och matematik.
-  Dessa är aldrig bevis för högtalare, synk, verklig routing eller ljudkontinuitet.
+- Core: immutable receiver/selection/audio-frame contracts, volume/delay, errors and service interfaces;
+  no UI/network/COM references.
+- Application: one pipeline per explicit Start. Concurrent starts share preparation. Stop/Close cancels
+  preparation and awaits it before Stop/Restore. Cancelling a waiter does not cancel cleanup. Failed
+  cleanup blocks new Start until explicit Stop retry; Close permanently rejects new starts.
+- AirPlay/WindowsAudio: explicit unavailable adapters; no simulated success.
+- App: MVVM/lifetime, no saved selection or autostart. Tests use labelled doubles, not speaker proof.
 
-`ISessionPipeline` är en intern applikationsgräns för en kommande sammansatt motor-
-och routingadapter. Den gör livscykeln testbar innan protokollval. Varje operation måste
-respektera cancellation och cleanup måste vara idempotent efter partiell initiering.
-P01 har ingen watchdog eller timeout för en motor som bryter detta kontrakt. Dessa
-felprov och en hård återställningsgräns hör till P04/P07.
+ISessionPipeline is the internal future engine/routing composition seam. Operations respect
+cancellation; cleanup is idempotent after partial setup. A misbehaving engine's hard timeout/watchdog
+and real-resource failures remain P04/P07. Volume uses round(individual*master/100), halves away
+from zero; requested/confirmed levels differ and master changes preserve individual values.
 
-Volym använder `round(individual * master / 100)` med halva steg bort från noll.
-Begärd och bekräftad nivå skiljs åt; masterändringar bevarar individuell nivå.
+## Delay contract
 
-## Delaytillägg från konduktören
+ReceiverDelay accepts only 0–1000 ms in exact 5 ms increments without rounding. DelayState separates
+requested/applied/transition/error per stable receiver. IReceiverDelayController exists at application
+and engine boundaries with cancellation. Adjustment, including decrease, must preserve ongoing audio
+without pause/FLUSH/restart/disconnect/new session. ContinuousLiveDelay is false; unsupported calls
+return LiveDelayUnsupported and are never emulated by reconnecting. Applied state requires actual
+engine confirmation. Bounded queues retain the latest target and must not affect other receivers.
+Real continuous audio belongs to P05D and the vertical/numeric UI to P06; see ADR 0002.
 
-Användarkrav mottaget 2026-10-25: extra delay per logisk mottagare/stereopar, 0–1000 ms
-i exakt 5 ms steg, vertikalt upp/ned-reglage med synligt ms-värde. Kompensationen ligger
-utöver gemensam protokolltiming. `ReceiverDelay` avvisar ogiltiga värden utan avrundning.
-`DelayState` skiljer begärd och tillämpad offset, övergångsstatus och felorsak per
-stabilt mottagar-ID. `IReceiverDelayController` finns
-på applikations- och motorgränsen med cancellation. Ändringen ska ske live utan paus,
-flush, omstart, frånkoppling eller ny session, även vid minskning. `ContinuousLiveDelay`
-är en explicit motorförmåga och är false i P01. Funktionen nekas med
-`LiveDelayUnsupported`; den emuleras aldrig med en sessionsomstart. Tillämpad nivå får
-bara bekräftas när motorn verkligen genomfört övergången. Live-ljud hör till P05D och
-reglage till P06 enligt ADR 0002. Snabba ändringar ska använda senaste mål med
-begränsade köer/buffertar; de ändrar inte andra mottagares offset.
+## Remaining gates
 
-## Kravspårning för denna etapp
-
-| Krav | P01-bevis | Kvarvarande gate |
-|---|---|---|
-| PLAT-01 | .NET 10/WPF, win-x64-apphost, lokal Release-build | P08 ren Windows 11 |
-| DIST-01 | self-contained publish, runtimefiler och hashmanifest | P08 ren maskin/ZIP |
-| LIFE-03 | ingen startupaktivitet, tester och explicit saknad motor | P06/P07 nätverksfel och UI |
-| LIFE-04 | avbrytning/serialisering/rollback med testdubblar | P04/P07 verkliga resurser/fel |
-| VOL-02 | matematisk faktor och bevarade individuella nivåer | P05 faktisk volym |
-| DELAY-01 | intervall, kvantum, requested/applied, gränssnitt | P05D liveövergång; P06 UI |
-| MEM-01 | ny lokal handoff per full head | varje övergång |
-| GOV-01 | egen branch/PR, CI, oberoende granskning | konduktörens merge |
-
-Inget av ovanstående stänger någon hårdvarugate. DPAPI/diagnostik har enbart gränssnitt;
-ingen nyckellagring eller loggexport utges för implementerad.
+P01 automated evidence covers .NET/WPF publish, session lifecycle with doubles, volume mathematics,
+delay validation/interfaces and governance. PLAT-01/DIST-01 still require P08 clean-machine tests;
+LIFE-03/04 require later real UI/network/resource failures; VOL-02 real volume is P05; DELAY-01's
+audio/UI portions are P05D/P06. MEM-01 applies at every transition and GOV-01 requires independent
+review plus conductor-controlled publication/merge. No hardware gate, DPAPI implementation or
+real routing/audio support follows from the foundation tests.

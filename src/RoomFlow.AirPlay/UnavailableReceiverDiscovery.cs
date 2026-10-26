@@ -9,7 +9,7 @@ public sealed class UnavailableReceiverDiscovery : IReceiverDiscovery
     {
         cancellationToken.ThrowIfCancellationRequested();
         await Task.FromException(new RoomFlowException(ErrorCode.DiscoveryUnavailable,
-            "Sökning efter mottagare är inte implementerad."));
+            "Receiver discovery is not implemented."));
         yield break;
     }
 }

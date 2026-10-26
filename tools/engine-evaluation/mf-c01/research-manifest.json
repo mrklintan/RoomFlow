@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "experiment": "MF-C01",
+  "upstreamRepository": "https://github.com/Antoinenz/OpenAir",
+  "upstreamCommit": "f874469faf8228f4620abc3cfd3fecc19907bb0a",
+  "localResearchCommit": "9446d2ce42680a39443c3876a56e3869f82e7019",
+  "patchSha256": "8AE978875BFBEE282145460142A2DBCD0DAB59ED2E1B322E5D691A9ACB86B661",
+  "originalLicenseGitBlob": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+  "files": [
+    {
+      "path": "ROOMFLOW-RESEARCH-NOTICE.md",
+      "gitBlob": "d4ae2f889339b0a184b35f487694ca16beda95c8"
+    },
+    {
+      "path": "apps/cli/Cargo.toml",
+      "gitBlob": "e516b9581ce8cbd74028c1c04d1dd499ad988bb9"
+    },
+    {
+      "path": "apps/cli/src/main.rs",
+      "gitBlob": "8aa41d928e317836fcc4330551a99984b8f73f9c"
+    },
+    {
+      "path": "crates/audio-codec/Cargo.toml",
+      "gitBlob": "dd43b78cb0f715db91ed7a99b75143dc1cfe049b"
+    },
+    {
+      "path": "crates/audio-codec/src/encoded.rs",
+      "gitBlob": "a519eb3fe41418c40fbedfc1870cb38becd02cf8"
+    },
+    {
+      "path": "crates/audio-codec/src/fdk_backend.rs",
+      "gitBlob": "296b9b70e5b7dc8ae3e4d69422e4c63f2b8e958c"
+    },
+    {
+      "path": "crates/audio-codec/src/lib.rs",
+      "gitBlob": "aa88bc8e2ebaad04304ffebc0d13c68bacb719b4"
+    },
+    {
+      "path": "crates/audio-codec/src/mf_backend.rs",
+      "gitBlob": "5a535e9fae6673f12fd161e9141885e608898e26"
+    },
+    {
+      "path": "crates/audio-codec/src/mf_native.rs",
+      "gitBlob": "66170d3dfd099b7810bc1b917370a6a72d36d13a"
+    },
+    {
+      "path": "crates/audio-rtp/Cargo.toml",
+      "gitBlob": "c692506f97ff4c06eec3619c82f5343c664da016"
+    },
+    {
+      "path": "crates/audio-rtp/src/lib.rs",
+      "gitBlob": "4d84e2504136bf44c8d3fa64816def3d7c7da1b7"
+    },
+    {
+      "path": "crates/client/Cargo.toml",
+      "gitBlob": "189d167750748b6099fa6e5af0a8c6fc21e19ffd"
+    },
+    {
+      "path": "crates/client/src/aac_disabled.rs",
+      "gitBlob": "8a71904c88e635a50d03f7776ae6a5f24c8e3799"
+    },
+    {
+      "path": "crates/client/src/lib.rs",
+      "gitBlob": "9dd0442674dd999f763ca960bba386f9e9d83d70"
+    },
+    {
+      "path": "crates/tui/Cargo.toml",
+      "gitBlob": "2060d0075606789790553a804098d420f30d8dd9"
+    },
+    {
+      "path": "crates/tui/src/app.rs",
+      "gitBlob": "db0c71f23062cc4c0d3ab30abea28bda6026f13d"
+    }
+  ],
+  "derivedLockSha256": "2B0F1CC3CEDD72B1587BAC790F50BFC7BEAAAFDC5AE6EA663F2591E3C6E5CDC5",
+  "originalLockSha256": "7566E5501E5BF24E892CA6A1F00F198A5DE3ED5AE2BC8B5FB4783BD5D75D4F86",
+  "bindingVersion": "0.54.0",
+  "bindingCrateSha256": "9252E5725DBED82865AF151DF558E754E4A3C2C30818359EB17465F1346A1B49",
+  "status": "PENDING_ACTUAL_WINDOWS_COMPILATION_NO_ACTIVATION",
+  "candidateBinaryExecuted": false,
+  "engineSelected": false
+}

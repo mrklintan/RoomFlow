@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "roomflow.airplay": {
+        "type": "Project",
+        "dependencies": {
+          "RoomFlow.Core": "[1.0.0, )"
+        }
+      },
+      "roomflow.core": {
+        "type": "Project"
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "crate": "windows",
+  "version": "0.54.0",
+  "sha256": "9252E5725DBED82865AF151DF558E754E4A3C2C30818359EB17465F1346A1B49",
+  "url": "https://static.crates.io/crates/windows/windows-0.54.0.crate",
+  "checksumVerified": true,
+  "executed": false,
+  "files": [
+    {
+      "path": "windows-0.54.0/Cargo.toml.orig",
+      "bytes": 31668,
+      "sha256": "425CAF9ABB0902A3AC78DB1C0F36EC860B393FB87BBF0FB0F689980682DFEE9C"
+    },
+    {
+      "path": "windows-0.54.0/license-mit",
+      "bytes": 1141,
+      "sha256": "C2CFCCB812FE482101A8F04597DFC5A9991A6B2748266C47AC91B6A5AAE15383"
+    },
+    {
+      "path": "windows-0.54.0/src/Windows/Win32/Media/MediaFoundation/mod.rs",
+      "bytes": 2822204,
+      "sha256": "934E88BBF5C8ED2B7BCCF248FB891AC66A1BEA81197D31C3D069CB8B8F7363AA"
+    },
+    {
+      "path": "windows-0.54.0/src/Windows/Win32/System/Com/mod.rs",
+      "bytes": 467751,
+      "sha256": "8A754800310E723A21ABD26E41D8BCC31D0D6BC7DA054CA2A337770AB93FF565"
+    }
+  ]
+}

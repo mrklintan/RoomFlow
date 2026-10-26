@@ -16,6 +16,14 @@ Designkontrakt för P01. Exakta C#-signaturer etableras i P01; förändringar av
 
 ## Tjänster
 
+P02 preciserar upptäcktsmodellen genom [ADR 0003](../decisions/0003-discovery-and-engine-gate.md):
+`ServiceAdvertisement` bevarar adapter, SRV-port, adresser, TXT och TTL lokalt. `ReceiverIdentityEvidence`
+skiljer annonserat deviceid/RAOP-prefix från tillfällig observation utan stabilt ID. Sådan observation får inte
+användas som beständig mottagarnyckel. `ReceiverCapabilities` bevarar hela gruppfält och annonserade bits;
+de bevisar inte fungerande transport. `ReceiverGrouping` skiljer single/advertised/incomplete/conflicting.
+`StereoConfirmed` förblir false tills separat motor/hårdvarubevis finns. Råa DTO:er får aldrig användas direkt
+som supportexport; `DiscoveryReport.Sanitize` producerar en separat positivt filtrerad modell.
+
 | Gränssnitt | In-/utdata | Kontrakt |
 |---|---|---|
 | IReceiverDiscovery | Avbrytbar ström av tillagda/ändrade/borttagna annonser | Ingen parkoppling eller ljudstart; begränsa parserstorlek; hantera IPv4/IPv6/adaptrar |
@@ -27,6 +35,21 @@ Designkontrakt för P01. Exakta C#-signaturer etableras i P01; förändringar av
 | IDiagnostics | Bounded logg, sanerad manuell export | Inget ljudinnehåll, hemligheter eller dold uppladdning |
 | IReceiverDelayController | ReceiverId, requested offset, observed applied offset | Senaste målvärde gäller, begränsade köer/buffertar, kontinuerlig övergång vid ökning och minskning; ändrar inte andra mottagares offset |
 
+## Upptäcktens separata livscykel
+
+DISC-03/04: `ReceiverDiscoveryController` i Application äger en separat discovery-CTS, TimeProvider/deadline
+och serialiserade Resume/Pause/Toggle/Dispose. Ett startat varv får högst 60 s. Paus/timeout avbryter iteratorn
+och väntar på socketstädning; det genererar inte syntetiska Removed/offline-händelser. Observerad lista behålls
+med historisk status. En ny omgång börjar från en färsk observation. Controller/VM får inte skriva över aktiva
+ljudmottagares sessionstillstånd när discovery är pausad eller återstartas. Ljudsession, RTP/PTP/RTSP och
+keepalive har eget ägarskap och cancellation; discovery-stop är inte ISessionCoordinator.Stop.
+
+P02:s VM använder controllern och en gemensam scan-knapp. P06 kopplar verkliga minimera/öppna-händelser
+till Pause/Resume och verifierar paketfrånvaro under minimering. Timeout minimerar aldrig fönstret och
+startar inte om scan. Engelska tooltip/automation-namn följer knappen; snabb manuell/visibility-växling
+får inte öppna samtidiga lyssnare. Se ADR 0005. Transportens adapterkontroll är separat från frågeplanering;
+MdnsQueryPlanner använder backoff, TTL-förnyelse och Known-Answer Suppression enligt RFC 6762.
+
 ## Processgräns om native motor används
 
 Versionssatt JSON/pipe-protokoll för kommandon/händelser, separerat från binär ljudtransport. Handshake ska ange protokollversion, motorversion, capabilities och PID. Förberedelse, streaming och avslut ska ha separata bekräftelser. Hela JSON-raden får inte växa obundet. Använd användarbunden named pipe med begränsad ACL; ingen oskyddad TCP-kontrollport mot nätet. Hemligheter får inte passera på kommandoraden.
@@ -35,4 +58,4 @@ Versionssatt JSON/pipe-protokoll för kommandon/händelser, separerat från bin�
 
 ## Felkontrakt
 
-Använd strukturerade felkoder för DiscoveryUnavailable, PairingRequired/Rejected, UnsupportedReceiver, StereoUnsupported, ClockSyncFailed, CaptureFailed, RoutingFailed, EngineExited och RestoreFailed. Användaren får begriplig svensk text. Teknisk diagnostik innehåller sanerade detaljer. Avbrytning är ett normalt utfall och ska inte rapporteras som okänd krasch.
+Använd strukturerade felkoder för DiscoveryUnavailable, PairingRequired/Rejected, UnsupportedReceiver, StereoUnsupported, ClockSyncFailed, CaptureFailed, RoutingFailed, EngineExited och RestoreFailed. Användaren får begriplig engelsk text. Teknisk diagnostik innehåller sanerade detaljer. Avbrytning är ett normalt utfall och ska inte rapporteras som okänd krasch.
