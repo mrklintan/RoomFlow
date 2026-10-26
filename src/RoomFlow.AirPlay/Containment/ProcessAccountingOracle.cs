@@ -76,7 +76,19 @@ public static class ProcessAccountingOracle
             var snapshot = result.Snapshots[index]; var coverage = result.Coverage[index];
             if (snapshot.Binding != result.Binding || snapshot.Sequence != index || snapshot.Phase != phases[index] || (index > 0 && snapshot.StartedAt < result.Snapshots[index - 1].EndedAt)) return AccountingReason.WrongRun;
             var failure = SnapshotFailure(snapshot); if (failure != AccountingReason.None) return failure;
-            if (index == 0 ? snapshot.Members.Length != 0 : snapshot.Members.Length != 1 || snapshot.Ledger.Length != 1)
+            if (index == 0)
+            {
+                // A freshly owned Job has no prior lifetime, not merely no current members.
+                // This applies equally to Inspection and both negative prefixes.
+                if (snapshot.Before.TotalProcesses != 0 || snapshot.After.TotalProcesses != 0 ||
+                    snapshot.Before.ActiveProcesses != 0 || snapshot.After.ActiveProcesses != 0 ||
+                    snapshot.Pids.Assigned != 0 || snapshot.Pids.Listed != 0 || snapshot.Pids.Pids.Length != 0 ||
+                    snapshot.Members.Length != 0 || snapshot.Ledger.Length != 0)
+                    return AccountingReason.LifetimeAccountingGap;
+                if (coverage.Rows.Length != 0 || coverage.Retained.Length != 0 || coverage.OmissionCount != 0)
+                    return AccountingReason.ObserverCoverageMissing;
+            }
+            else if (snapshot.Members.Length != 1 || snapshot.Ledger.Length != 1)
                 return AccountingReason.UnexpectedMember;
             foreach (var row in snapshot.Ledger)
             { failure = RoleFailure(row, root, result.Binding.Owner, image, hash); if (failure != AccountingReason.None) return failure; }

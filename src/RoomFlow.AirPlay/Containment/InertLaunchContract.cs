@@ -43,4 +43,9 @@ public sealed class ProcessAccountingRejectedException : IOException
     }
 }
 // Read-only diagnostic seam, also implemented by in-memory regression leases. Never performs IO.
-public interface IProcessAccountingRejectionSource { AccountingRejection? FinalAccountingRejection { get; } }
+public interface IProcessAccountingRejectionSource
+{
+    // Immutable first captured work cause, readable before coverage/exception delivery completes.
+    AccountingRejection? WorkAccountingRejection => null;
+    AccountingRejection? FinalAccountingRejection { get; }
+}

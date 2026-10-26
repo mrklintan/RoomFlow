@@ -41,6 +41,8 @@ public sealed class ProcessAccountingCollector
     private readonly List<JobSnapshot> _snapshots = [];
     private readonly List<CoverageReceipt> _coverage = [];
     private AccountingReason _failure;
+    private AccountingRejection? _workRejection;
+    public AccountingRejection? WorkAccountingRejection => Volatile.Read(ref _workRejection);
     private AccountingPhase _phase, _failurePhase;
     private int _failureNativeError;
     private InertLaunchReceipt? _launch;
@@ -258,10 +260,11 @@ public sealed class ProcessAccountingCollector
     }
     private void Fail(AccountingRejection rejection)
     {
-        if (_failure == AccountingReason.None)
+        // Publish the whole first cause before any asynchronous coverage wait can be cancelled.
+        if (Interlocked.CompareExchange(ref _workRejection, rejection, null) is null)
         { _failure = rejection.Reason; _failurePhase = rejection.Phase; _failureNativeError = rejection.NativeError; }
     }
-    private ProcessAccountingRejectedException Rejection() => new(new(_failure, Status(_failure), _failurePhase, _failureNativeError));
+    private ProcessAccountingRejectedException Rejection() => new(WorkAccountingRejection ?? new(_failure, Status(_failure), _failurePhase, _failureNativeError));
     private void FinalFail(AccountingReason reason, AccountingPhase phase = AccountingPhase.Final, int nativeError = 0)
     { FinalAccountingRejection ??= new(reason, Status(reason), phase, nativeError); }
     private void WriteWork<T>(string name, T value, AccountingPhase phase)

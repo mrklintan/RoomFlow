@@ -79,6 +79,28 @@ primary across cancellation; expected negative labels cannot erase it. A later c
 error remains separate and nonqualifying even if physical cleanup succeeds. Unconfirmed physical
 cleanup keeps reservation/quarantine. No retry is exposed for an independent-budget session.
 
+## R07/R08 correction candidate
+
+Independent180914Z review of a0ec398 required two corrections. The collector now atomically
+publishes its immutable first WorkAccountingRejection before asynchronous coverage delivery;
+the native lease exposes this read-only value without another query. The supervisor reconciles
+it both before cleanup and after the bounded pending-I/O drain. An already faulted pending
+exchange can also supply its single typed raw rejection when no read-only source is available;
+this only inspects completed state and never waits for a callback or starts another budget.
+Cancellation/generic failure cannot erase captured raw native5; an existing delivered typed
+packet/native/accounting primary is retained, and final native87 stays independent secondary.
+Initialization cleanup uses the same reconciliation and labels the recovered accounting phase.
+No first-trigger, watchdog, reap-clock, native launch or held-case path changes.
+
+The common qualifier now requires baseline before/after total0/active0, assigned/listed/PID0,
+member0/ledger0 and matching independent rows0/retained0/omissions0 for EVERY admitted case,
+including Inspection. Later one-root lifetime/final reconciliation and all strict case grammars
+remain. Synthetic asynchronous supervisor races cover both ExpectedBlockedStop values, delivery
+only during drain, expired/failing/release-overrun cleanup and earlier typed cause priority.
+Positive Inspection and both negative controls reject prior/stale/retained baseline histories.
+Original34bf actual baseline was empty; its narrow observed acceptance remains historical.
+This corrected candidate still needs independent exact-source/package re-review; no execution.
+
 ## One cleanup clock and retained bounds
 
 One3s reap starts at immutable first termination request, not when supervisor catches cancellation.

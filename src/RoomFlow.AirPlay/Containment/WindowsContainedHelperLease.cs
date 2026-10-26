@@ -31,6 +31,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     private bool _membershipVerified, _inheritanceVerified;
     private TerminationLatch? _terminationLatch;
     private ProcessAccountingCollector? _accounting;
+    public AccountingRejection? WorkAccountingRejection => _accounting?.WorkAccountingRejection;
     public AccountingRejection? FinalAccountingRejection => _accounting?.FinalAccountingRejection;
     public ProcessAccountingResult? Accounting => _accounting?.Result();
     public HelperMilestone Milestones { get; private set; }

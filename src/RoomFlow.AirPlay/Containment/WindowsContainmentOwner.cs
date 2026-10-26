@@ -66,9 +66,10 @@ public sealed class WindowsContainmentOwner
                 new HelperPreflightResult(HelperPreflightOutcome.Failed, false, reason, nativeError);
             var classified = await HelperPreflightSession.ReapInitializationAsync(_lease, _reservation, initial, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
             bool reaped = classified.Reaped;
-            return Result(accounting is null ? "InitializationRejected" : "AccountingRejected", reaped, !reaped && _gate.IsOccupied,
-                false, classified.Reason, classified.NativeError, classified.PrimaryAccountingRejection, classified.SecondaryAccountingRejection)
-                with { Stage = accounting is null ? stage : "Accounting" + accounting.Phase };
+            var captured = classified.PrimaryAccountingRejection;
+            return Result(captured is null ? "InitializationRejected" : "AccountingRejected", reaped, !reaped && _gate.IsOccupied,
+                false, classified.Reason, classified.NativeError, captured, classified.SecondaryAccountingRejection)
+                with { Stage = captured is null ? stage : "Accounting" + captured.Phase };
         }
     }
 

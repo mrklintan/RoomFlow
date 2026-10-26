@@ -40,6 +40,7 @@ public sealed class HelperPreflightSession
     private Task<HelperPreflightResult>? _run;
     private Task<bool>? _reap;
     private Task? _treeExit;
+    private Task<ReadOnlyMemory<byte>>? _pendingExchange;
     private int _reaped;
     private AccountingRejection? _cleanupAccountingRejection;
 
@@ -117,8 +118,12 @@ public sealed class HelperPreflightSession
         catch (EndOfStreamException) { outcome = HelperPreflightOutcome.Failed; reason = HelperRejectionReason.PeerExited; }
         catch (Exception) { outcome = HelperPreflightOutcome.Failed; }
         // Caller cancellation must never suppress termination/reaping.
+        var primary = ReconcileWork(new(outcome, false, reason, nativeError, accounting), ReadWorkRejection());
         bool reaped = await ReapCoreAsync().ConfigureAwait(false);
-        return AfterCleanup(new(outcome, reaped, reason, nativeError, accounting), reaped,
+        // Cleanup drains pending I/O within the SAME remaining reap budget. Re-read the
+        // immutable source and already completed task, never wait for another callback.
+        primary = ReconcileWork(primary, ReadWorkRejection());
+        return AfterCleanup(primary, reaped,
             (_lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection ?? _cleanupAccountingRejection);
     }
 
@@ -126,6 +131,7 @@ public sealed class HelperPreflightSession
     {
         token.ThrowIfCancellationRequested();
         var pending = _lease.ExchangeAsync(request.Encode(), token);
+        _pendingExchange = pending;
         _ = ObserveAsync(pending); // A late fault from a cancellation-ignoring backend is observed.
         var response = HelperControlPacket.Decode(await pending.WaitAsync(token).ConfigureAwait(false));
         token.ThrowIfCancellationRequested();
@@ -169,6 +175,7 @@ public sealed class HelperPreflightSession
     {
         if (reapDeadline <= TimeSpan.Zero || reapDeadline > TimeSpan.FromSeconds(3))
             throw new ArgumentOutOfRangeException(nameof(reapDeadline));
+        primary = ReconcileWork(primary, (lease as IProcessAccountingRejectionSource)?.WorkAccountingRejection);
         bool reaped = false;
         AccountingRejection? cleanup = null;
         using var budget = new CancellationTokenSource(lease is IIndependentContainmentBudget ? Timeout.InfiniteTimeSpan : reapDeadline);
@@ -178,19 +185,22 @@ public sealed class HelperPreflightSession
             if (lease is IIndependentContainmentBudget clock)
             {
                 var remaining = clock.RemainingReapBudget;
-                if (remaining <= TimeSpan.Zero) return AfterCleanup(primary, false, (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection);
+                if (remaining <= TimeSpan.Zero) return AfterCleanup(ReconcileWork(primary, (lease as IProcessAccountingRejectionSource)?.WorkAccountingRejection), false,
+                    (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection);
                 budget.CancelAfter(remaining);
             }
             var pending = lease.WaitForTreeExitAsync(budget.Token);
             _ = ObserveAsync(pending);
             await pending.WaitAsync(budget.Token).ConfigureAwait(false);
             lease.ReleaseHandles(); budget.Token.ThrowIfCancellationRequested();
-            if (lease is IIndependentContainmentBudget elapsed && elapsed.RemainingReapBudget <= TimeSpan.Zero) return AfterCleanup(primary, false, (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection);
+            if (lease is IIndependentContainmentBudget elapsed && elapsed.RemainingReapBudget <= TimeSpan.Zero) return AfterCleanup(ReconcileWork(primary, (lease as IProcessAccountingRejectionSource)?.WorkAccountingRejection), false,
+                    (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection);
             reservation.ConfirmReaped(); reaped = true;
         }
         catch (ProcessAccountingRejectedException error) { cleanup = error.Rejection; }
         catch (Exception) { } // Retain reservation/resources when physical cleanup is unconfirmed.
-        return AfterCleanup(primary, reaped, (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection ?? cleanup);
+        return AfterCleanup(ReconcileWork(primary, (lease as IProcessAccountingRejectionSource)?.WorkAccountingRejection), reaped,
+            (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection ?? cleanup);
     }
 
     public static HelperPreflightResult FromAccountingRejection(AccountingRejection rejection, bool reaped)
@@ -203,6 +213,23 @@ public sealed class HelperPreflightSession
         if (primary.Outcome == HelperPreflightOutcome.Inspected)
             return FromAccountingRejection(final, reaped);
         return primary with { Reaped = reaped, SecondaryAccountingRejection = final == primary.PrimaryAccountingRejection ? null : final };
+    }
+
+    private AccountingRejection? ReadWorkRejection() =>
+        (_lease as IProcessAccountingRejectionSource)?.WorkAccountingRejection ?? CompletedWorkRejection(_pendingExchange);
+
+    private static AccountingRejection? CompletedWorkRejection(Task? pending) => pending is { IsFaulted: true } &&
+        pending.Exception?.InnerExceptions is [ProcessAccountingRejectedException error] ? error.Rejection : null;
+
+    // Cancellation/generic failure is provisional until captured work facts are reconciled.
+    // A delivered packet/native cause or an existing primary accounting cause is never replaced.
+    public static HelperPreflightResult ReconcileWork(HelperPreflightResult primary, AccountingRejection? work)
+    {
+        if (work is null || primary.PrimaryAccountingRejection is not null || primary.Reason != HelperRejectionReason.None ||
+            primary.NativeError != 0 || primary.Outcome is not (HelperPreflightOutcome.Cancelled or
+                HelperPreflightOutcome.DeadlineExceeded or HelperPreflightOutcome.Inspected or HelperPreflightOutcome.Failed))
+            return primary;
+        return FromAccountingRejection(work, primary.Reaped) with { SecondaryAccountingRejection = primary.SecondaryAccountingRejection };
     }
 
     private static async Task ObserveAsync(Task task)
