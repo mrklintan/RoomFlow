@@ -6,12 +6,12 @@ using RoomFlow.AirPlay.Helper;
 namespace RoomFlow.Tests;
 
 // Pure, synthetic R05 counterexample shapes. No native collector, process, mapping or CLI.
-public sealed class ProcessAccountingRegressionTests
+public sealed partial class ProcessAccountingRegressionTests
 {
     private static readonly InertProcessIdentity Owner = new(10, 100), Root = new(20, 200);
     private const string Image = @"C:\synthetic\RoomFlow.Containment.exe";
     private static readonly string Hash = new('A', 64);
-    private static AccountingBinding Binding() => new(1, new(Guid.NewGuid(), new('1', 40), new('2', 64), "synthetic-build", "Inspection"), Owner, Guid.NewGuid());
+    private static AccountingBinding Binding() => new(2, new(Guid.NewGuid(), new('1', 40), new('2', 64), "synthetic-build", "Inspection"), Owner, Guid.NewGuid());
     private static ProcessEvidence RootRow() => new(20, Root, true, Image, ImageEvidenceStatus.PinnedLockedPayload, Hash, 1234,
         10, Owner, RelationshipStatus.BoundToRetainedOwner, ProcessRole.RootHelper, true, 900, AccountingReason.None, 0);
     private static JobSnapshot Snapshot(AccountingBinding binding, int seq, string phase, bool baseline = false, bool final = false)
@@ -36,7 +36,9 @@ public sealed class ProcessAccountingRegressionTests
         return new(binding, snapshots, snapshots.Select(Cover).ToArray(), new(binding, [RootRow()], [Exit(1900)], true, 2000),
             new(binding, [Exit(2100)], 0, true, 2200, 2201),
             new(binding, Snapshot(binding, 6, "final-empty", final: true), true, true, 2050, 2200, AccountingReason.None),
-            new(binding, true, true, true, true, 2400), AccountingStatus.Complete, AccountingReason.None);
+            new(binding, true, true, true, true, 2400),
+            new(binding, Root, Image, Hash, 3, InertLaunchContract.Arguments(Owner), true, 0, 1050, 1060, 1070, 1190),
+            AccountingStatus.Complete, AccountingReason.None);
     }
     private static AccountingReason Qualify(ProcessAccountingResult? result) => ProcessAccountingOracle.Qualify(result, Root, Image, Hash);
 

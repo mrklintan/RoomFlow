@@ -1,3 +1,5 @@
+using RoomFlow.AirPlay.Containment;
+
 namespace RoomFlow.AirPlay.Helper;
 
 // Future OS implementation must own the process AND containing Job, and all methods
@@ -13,9 +15,9 @@ public interface IContainedHelperLease
     void ReleaseHandles();
 }
 
-public enum HelperPreflightOutcome { Inspected, Cancelled, DeadlineExceeded, ProtocolRejected, Failed }
+public enum HelperPreflightOutcome { Inspected, Cancelled, DeadlineExceeded, ProtocolRejected, Failed, AccountingRejected }
 public sealed record HelperPreflightResult(HelperPreflightOutcome Outcome, bool Reaped,
-    HelperRejectionReason Reason = HelperRejectionReason.None, int NativeError = 0);
+    HelperRejectionReason Reason = HelperRejectionReason.None, int NativeError = 0, AccountingRejection? PrimaryAccountingRejection = null, AccountingRejection? SecondaryAccountingRejection = null);
 
 // Single-use parent-side protocol/lifetime seam. Even a successful inspection kills
 // and reaps the owned lease. Inspection never grants native permission or engine capability.
@@ -33,6 +35,7 @@ public sealed class HelperPreflightSession
     private Task<bool>? _reap;
     private Task? _treeExit;
     private int _reaped;
+    private AccountingRejection? _cleanupAccountingRejection;
 
     public HelperPreflightSession(IContainedHelperLease lease, HelperOwnershipGate.HelperReservation reservation,
         TimeSpan deadline, TimeSpan reapDeadline, TimeProvider? timeProvider = null)
@@ -74,6 +77,7 @@ public sealed class HelperPreflightSession
         HelperPreflightOutcome outcome;
         HelperRejectionReason reason = HelperRejectionReason.None;
         int nativeError = 0;
+        AccountingRejection? accounting = null;
         try
         {
             var token = linked.Token;
@@ -89,6 +93,8 @@ public sealed class HelperPreflightSession
             outcome = caller.IsCancellationRequested || _stop.IsCancellationRequested
                 ? HelperPreflightOutcome.Cancelled : HelperPreflightOutcome.DeadlineExceeded;
         }
+        catch (ProcessAccountingRejectedException error)
+        { outcome = HelperPreflightOutcome.AccountingRejected; accounting = error.Rejection; nativeError = accounting.NativeError; }
         catch (HelperRejectionException error)
         { outcome = HelperPreflightOutcome.ProtocolRejected; reason = error.Reason; nativeError = error.NativeError; }
         catch (EndOfStreamException) { outcome = HelperPreflightOutcome.Failed; reason = HelperRejectionReason.PeerExited; }
@@ -96,7 +102,8 @@ public sealed class HelperPreflightSession
         catch (Exception) { outcome = HelperPreflightOutcome.Failed; }
         // Caller cancellation must never suppress termination/reaping.
         bool reaped = await ReapCoreAsync().ConfigureAwait(false);
-        return new(outcome, reaped, reason, nativeError);
+        return AfterCleanup(new(outcome, reaped, reason, nativeError, accounting), reaped,
+            (_lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection ?? _cleanupAccountingRejection);
     }
 
     private async Task ExchangeAsync(HelperControlPacket request, CancellationToken token)
@@ -128,7 +135,42 @@ public sealed class HelperPreflightSession
             Volatile.Write(ref _reaped, 1);
             return true;
         }
+        catch (ProcessAccountingRejectedException error) { _cleanupAccountingRejection = error.Rejection; return false; }
         catch (Exception) { return false; } // Keep the slot quarantined; never report full cleanup.
+    }
+
+    // Same bounded cleanup seam is used before a supervisor exists and by memory-lease regressions.
+    public static async Task<HelperPreflightResult> ReapInitializationAsync(IContainedHelperLease lease,
+        HelperOwnershipGate.HelperReservation reservation, HelperPreflightResult primary, TimeSpan reapDeadline)
+    {
+        if (reapDeadline <= TimeSpan.Zero || reapDeadline > TimeSpan.FromSeconds(3))
+            throw new ArgumentOutOfRangeException(nameof(reapDeadline));
+        bool reaped = false;
+        AccountingRejection? cleanup = null;
+        using var budget = new CancellationTokenSource(reapDeadline);
+        try
+        {
+            lease.RequestTermination();
+            var pending = lease.WaitForTreeExitAsync(budget.Token);
+            _ = ObserveAsync(pending);
+            await pending.WaitAsync(budget.Token).ConfigureAwait(false);
+            lease.ReleaseHandles(); reservation.ConfirmReaped(); reaped = true;
+        }
+        catch (ProcessAccountingRejectedException error) { cleanup = error.Rejection; }
+        catch (Exception) { } // Retain reservation/resources when physical cleanup is unconfirmed.
+        return AfterCleanup(primary, reaped, (lease as IProcessAccountingRejectionSource)?.FinalAccountingRejection ?? cleanup);
+    }
+
+    public static HelperPreflightResult FromAccountingRejection(AccountingRejection rejection, bool reaped)
+        => new(HelperPreflightOutcome.AccountingRejected, reaped, NativeError: rejection.NativeError, PrimaryAccountingRejection: rejection);
+
+    // Shared by the actual supervisor and initialization seam. A primary packet/native cause is not overwritten.
+    public static HelperPreflightResult AfterCleanup(HelperPreflightResult primary, bool reaped, AccountingRejection? final)
+    {
+        if (final is null) return primary with { Reaped = reaped };
+        if (primary.Outcome == HelperPreflightOutcome.Inspected)
+            return FromAccountingRejection(final, reaped);
+        return primary with { Reaped = reaped, SecondaryAccountingRejection = final == primary.PrimaryAccountingRejection ? null : final };
     }
 
     private static async Task ObserveAsync(Task task)

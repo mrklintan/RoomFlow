@@ -9,6 +9,7 @@ namespace RoomFlow.AirPlay.Containment;
 [SupportedOSPlatform("windows")]
 public static class WindowsContainmentNative
 {
+    public const uint DetachedProcess = 8; // Console association only; not a Job breakaway flag.
     public const uint Suspended = 4, ExtendedStartup = 0x80000, UnicodeEnvironment = 0x400, NoWindow = 0x08000000;
     public const uint QueryAndSynchronize = 0x00101000;
     internal const uint JobFlags = 0x2000 | 0x8 | 0x200; // kill-on-close, two active processes, Job memory.

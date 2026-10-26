@@ -1,19 +1,24 @@
 # P03 R05 inert package — SOURCE/PACKAGE REVIEW CANDIDATE
 
-Assignment: `P03-20261026T1209-R05-scoped-implementation.md`. Accepted plan1148Z SHA256
-`C9BA4C60675CADFCD84EB3C036EA5B88EDEC6CD2EB8E50B3CB643B0628A575D7`; actual independent
-plan review120629Z SHA256 `E34D0A99915087CE29E5DA84E5E6C8361B3749B88D2FD794707FE020D96EEF48`.
+Current assignment: primary detached-helper implementation following the accepted1349Z plan
+SHA256 `78946F4061B3AF09164348DC04BE208D17ACE39C4CF95923801A8DDC3676C369` and full independent
+140144Z plan review SHA256 `7822EEB8351FC133D12C8408302124556E036DFBEC729CE1362167C718D9A88A`.
+All five implementation checkpoints apply. Plan acceptance is not source/package approval.
 
 **No candidate/app/native execution in this submission, including --help.** Managed/file tests
 and compilation/publication of files only. Source/package review and a separate specific
 conductor assignment are required before any future observer run. R05 remains OPEN; the old
 6ce Inspection remains NOT_ACCEPTED_FOR_INSPECTION_QUALIFICATION_UNEXPLAINED_JOB_MEMBER.
-No orphan/cleanup failure or role/image for the old extra member is inferred.
+The single781 Inspection was independently accepted only for its observed fail-closed
+accounting/cleanup and NOT_ACCEPTED_FOR_INSPECTION_QUALIFICATION_UNEXPECTED_MEMBER. Its
+extra member's recorded image path does not establish an approved role, necessity or binary
+authenticity. The old6ce extra image remains unknown. Neither run grants a retry.
 
 ## Exact candidate scope
 
-Manifest v3 binds full source, actual Windows build, complete file hashes, accounting schema1
-and compiled `Inspection.RootHelperOnly.v1`. The v3 observer/owner reject every case except
+Manifest v4 binds full source, actual Windows build, complete file hashes, accounting schema2,
+compiled `Inspection.RootHelperOnly.v1` and `DetachedConsoleHelper.v1`, exact helper creation
+mask0x0008040C and console subsystem3. The v4 observer/owner reject every case except
 Inspection. Prior22-case pre-use acceptance applies to its old6ce package only and is held
 after R05; it is not transferred to this source. Historical pure R02–R04 oracles/constraints
 remain; literal kernel intervals remain INDETERMINATE, never PASS. No native/audio permit,
@@ -24,6 +29,40 @@ retained-owner relationship and pinned/locked executable hash. No auxiliary or i
 leaf is accepted. Same image, recognizable filename/vendor, membership or count<=2 does not
 establish a role. A second member is safely recorded, fails qualification and triggers the
 existing bounded owned cleanup. No automatic retry, policy/cap/privilege expansion or next case.
+
+## Detached-helper launch contract and precise cause
+
+The contained helper alone replaces CREATE_NO_WINDOW with DETACHED_PROCESS. Exact mask
+0x0008040C retains CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT and extended startup. No
+NO_WINDOW combination, NEW_CONSOLE, new process group, breakaway or mode fallback is allowed.
+The outer observer/owner launch and single console-subsystem3 apphost stay unchanged. Detached
+console association is not Job breakaway and does not prove absence of later extra processes.
+
+One immutable descriptor supplies the actual native creation mask, startup/show-window/zero
+standard fields and the private Job/retained-parent attribute values. Its same immutable
+arguments enter `owner/launch.json`, bound to the actual root PID/creation, schema/run/source/
+manifest/build/owner/JobGeneration, locked image/hash/subsystem, API success/error and monotonic
+creation/return/retention/pre-resume ticks. The receipt is emitted after actual successful
+creation and identity/membership/image checks, before resume. No successful receipt is invented
+for a failed API call. Both standalone and embedded receipt must agree for positive acceptance.
+
+These are owner-recorded API arguments/results, not a kernel trace or a measurement of the
+child's eventual handle table. USESTDHANDLES is absent; no extra stdio/NUL handles, console
+APIs or application Console fallback writes are added. JOB_LIST and HANDLE_LIST retain the
+same private noninheritable Job and only the retained parent query/synchronize handle. Raw
+native handle values do not enter JSON. Missing/foreign/legacy/unsuccessful launch evidence
+cannot qualify even when physical cleanup succeeds. No GUI/second-apphost alternative exists.
+
+Typed `ProcessAccountingRejectedException : IOException` carries finite accounting reason,
+status, phase and an actual recorded native error if present, without raw inner errors. Actual
+initialization cleanup and supervisor seams preserve AccountingRejected and exact phase even
+before a session exists. A pre-inspect extra member yields AccountingPreInspect/UnexpectedMember,
+protocol FailureReason=None and no InspectSent/Accepted. True frame/reply/native launch failures
+retain their own cause. Final/record/reference-release failures remain separately visible;
+an otherwise successful protocol with incomplete final evidence becomes AccountingRejected.
+Primary rejection and secondary cleanup accounting are independent of physical Reaped/KillError.
+No cleanup failure is turned into success and no short failed protocol prefix is relabelled
+merely because it intentionally lacks the six positive snapshots.
 
 ## Accounting and independent coverage
 
@@ -124,7 +163,7 @@ These commands build/test/publish/inspect files only. The tests instantiate neit
 collector, native process/Job nor termination mapping; source-contract fixtures are synthetic.
 Builder refuses dirty source or an existing source-bound payload path. New full source SHA,
 manifest/exe/all-file hashes, build and original evidence paths are in the new metadata work note.
-Old6ce/5c packages/results stay unchanged. Do not trust mutable latest pointers as review authority.
+Old781/6ce/5c packages/results stay unchanged. Do not trust mutable latest pointers as review authority.
 
 After independent exact-source/package review, subsequent same-SHA final handoff and conductor
 publication/current CI, a separate exact **Inspection once** assignment with fresh directory and

@@ -41,7 +41,7 @@ public sealed record ResourceReleaseReceipt(AccountingBinding Binding, bool IpcD
     bool JobClosed, bool OtherResourcesClosed, long Timestamp);
 public sealed record ProcessAccountingResult(AccountingBinding Binding, JobSnapshot[] Snapshots, CoverageReceipt[] Coverage,
     OwnerExitReceipt? OwnerExits, ObserverTerminalReceipt? ObserverTerminal, FinalJobReceipt? FinalJob,
-    ResourceReleaseReceipt? Release, AccountingStatus Status, AccountingReason Reason);
+    ResourceReleaseReceipt? Release, InertLaunchReceipt? Launch, AccountingStatus Status, AccountingReason Reason);
 
 public static class ProcessAccountingContract
 {
@@ -49,5 +49,5 @@ public static class ProcessAccountingContract
     public static bool IsLocalImagePath(string? path) => path is { Length: > 3 and <= MaxImagePath } &&
         char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\' && !path.Contains('/') && path.IndexOf(':', 2) < 0;
     public const string Policy = "Inspection.RootHelperOnly.v1";
-    public const int Schema = 1, MaxIdentities = 4, MaxSnapshots = 8, MaxJsonBytes = 32768, MaxImagePath = 1024;
+    public const int Schema = 2, MaxIdentities = 4, MaxSnapshots = 8, MaxJsonBytes = 32768, MaxImagePath = 1024;
 }

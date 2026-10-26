@@ -61,8 +61,10 @@ public static class ProcessAccountingOracle
 
     public static AccountingReason Qualify(ProcessAccountingResult? result, InertProcessIdentity root, string image, string hash)
     {
-        if (result is null || result.Binding.Schema != 1 || result.Binding.Request.Case != "Inspection" ||
+        if (result is null || result.Binding.Schema != ProcessAccountingContract.Schema || result.Binding.Request.Case != "Inspection" ||
             result.Binding.Request.RunId == Guid.Empty || result.Binding.JobGeneration == Guid.Empty)
+            return AccountingReason.MissingRecord;
+        if (result.Snapshots.Length < 3 || !InertLaunchContract.Valid(result.Launch, result.Binding, root, image, hash, result.Snapshots[2].StartedAt))
             return AccountingReason.MissingRecord;
         if (result.Status != AccountingStatus.Complete || result.Reason != AccountingReason.None)
             return result.Reason == AccountingReason.None ? AccountingReason.InventoryIncomplete : result.Reason;

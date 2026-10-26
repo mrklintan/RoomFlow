@@ -30,10 +30,9 @@ internal static class Program
                 if (args[0] == "--owner") return await OwnerAsync(args);
                 if (args[0] == "--observe") return await ObserveAsync(args);
             }
-            Console.WriteLine("This inert qualification package requires an exact reviewed manifest/source and separate execution assignment.");
             return 2;
         }
-        catch (Exception) { Console.WriteLine("Containment package rejected or failed. No native/audio permission is implied."); return 2; }
+        catch (Exception) { return 2; } // No application console IO or raw exception output.
     }
 
     private static async Task<int> HelperAsync(string[] args)
@@ -166,7 +165,7 @@ internal static class Program
                 if (binding is null && File.Exists(bindingPath))
                 {
                     binding = AccountingFiles.Read<AccountingBinding>(bindingPath);
-                    if (binding.Schema != 1 || binding.Request != request || binding.Owner != ownerIdentity || binding.JobGeneration == Guid.Empty)
+                    if (binding.Schema != ProcessAccountingContract.Schema || binding.Request != request || binding.Owner != ownerIdentity || binding.JobGeneration == Guid.Empty)
                         throw new InvalidDataException("Observer accounting binding rejected.");
                 }
                 string snapshotPath = Path.Combine(ownerDirectory, $"snapshot-{next:D2}.json");
@@ -266,7 +265,11 @@ internal static class Program
         string expectedHash = package.Manifest.Files.Single(file => file.Path == package.Manifest.Executable).Sha256;
         bool exited = terminal is { OmissionCount: 0 } && terminal.Exits.Length > 0 && terminal.Exits.All(row =>
             row.Wait == ProcessWaitState.Exited && row.ExitQuerySucceeded && row.Reason == AccountingReason.None);
-        bool expected = !failed && !forcedOwnerCleanup && result?.Accounting?.Binding == binding &&
+        bool launchRecordMatches = false;
+        string launchPath = Path.Combine(ownerDirectory, "launch.json");
+        if (result?.Accounting?.Launch is not null && File.Exists(launchPath))
+            launchRecordMatches = AccountingFiles.Read<InertLaunchReceipt>(launchPath) == result.Accounting.Launch;
+        bool expected = launchRecordMatches && !failed && !forcedOwnerCleanup && result?.Accounting?.Binding == binding &&
             result?.Accounting?.ObserverTerminal?.ReleasedAt == terminal?.ReleasedAt && ContainmentCaseOracle.Expected(ContainmentCase.Inspection,
             result, exited, false, 0, false, package.ExecutablePath, expectedHash);
         string disposition = expected ? "PASS_OBSERVED_SCOPE_ONLY" : "FAIL_OR_INCOMPLETE_OBSERVATION";

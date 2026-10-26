@@ -18,7 +18,7 @@ public static class ContainmentCaseOracle
         if (r is null || !r.Reaped || r.KillError != 0 || !observedExited || forcedCleanup) return false;
         bool created = r.HelperProcessId > 0 && r.HelperCreationTime > 0;
         bool complete = created && r.Outcome == "Inspected" && r.Stage == "Control" &&
-            r.FailureReason == HelperRejectionReason.None && Has(r, Complete) && r.ActualHelperExitCode.HasValue;
+            r.FailureReason == HelperRejectionReason.None && r.AccountingFailureReason == AccountingReason.None && r.PrimaryAccountingRejection is null && r.SecondaryAccountingRejection is null && Has(r, Complete) && r.ActualHelperExitCode.HasValue;
         bool replyRejected = created && r.Outcome == "ProtocolRejected" && r.Stage == "Control" &&
             Has(r, Admission | HelperMilestone.HelloSent | HelperMilestone.RootExited) &&
             No(r, HelperMilestone.HelloAccepted | HelperMilestone.InspectSent);

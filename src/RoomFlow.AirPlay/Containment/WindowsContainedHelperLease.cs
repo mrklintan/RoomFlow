@@ -12,7 +12,7 @@ using static RoomFlow.AirPlay.Containment.WindowsContainmentNative;
 namespace RoomFlow.AirPlay.Containment;
 
 [SupportedOSPlatform("windows")]
-public sealed class WindowsContainedHelperLease : IContainedHelperLease
+public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProcessAccountingRejectionSource
 {
     private readonly PinnedContainmentPackage _package;
     private readonly ContainmentCase _case;
@@ -31,6 +31,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
     private bool _membershipVerified, _inheritanceVerified;
     private TerminationLatch? _terminationLatch;
     private ProcessAccountingCollector? _accounting;
+    public AccountingRejection? FinalAccountingRejection => _accounting?.FinalAccountingRejection;
     public ProcessAccountingResult? Accounting => _accounting?.Result();
     public HelperMilestone Milestones { get; private set; }
     public int? ActualExitCode { get; private set; }
@@ -97,7 +98,9 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             ContainmentCase.NestingFailure => LaunchFault.RestrictedHostNesting,
             _ => LaunchFault.None
         };
-        using var attributes = new CreationAttributes(_job, _parent, _case);
+        var launch = new InertLaunchDescriptor(InertLaunchContract.Arguments(_ownerIdentity), _job.DangerousGetHandle(), _parent.DangerousGetHandle());
+        if (!InertLaunchContract.Valid(launch.Arguments, _ownerIdentity)) throw new InvalidDataException("Launch profile rejected.");
+        using var attributes = new CreationAttributes(_job, _parent, _case, launch);
         _inheritanceVerified = true; // Constructor checked actual Job/parent handle flags and exact list.
         string tmp = Path.Combine(evidenceDirectory, "tmp"); Directory.CreateDirectory(tmp);
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -112,14 +115,18 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
                 _package.ExecutablePath };
             var command = new StringBuilder(string.Join(' ', args.Select(ContainmentArguments.Quote)));
             var startup = new StartupInfoEx
-            { Startup = new StartupInfo { Size = (uint)Marshal.SizeOf<StartupInfoEx>(), Flags = 1, ShowWindow = 0 }, Attributes = attributes.Pointer };
+            { Startup = new StartupInfo { Size = (uint)Marshal.SizeOf<StartupInfoEx>(), Flags = launch.Arguments.StartupFlags,
+                ShowWindow = launch.Arguments.ShowWindow, StdIn = (nint)launch.Arguments.StandardInput,
+                StdOut = (nint)launch.Arguments.StandardOutput, StdError = (nint)launch.Arguments.StandardError }, Attributes = attributes.Pointer };
             caller.ThrowIfCancellationRequested(); Lifetime.ThrowIfCancellationRequested();
             Emit("creation-call-enter", []);
             Stage = "CreateProcess";
             string cwd = _case == ContainmentCase.CreateFailure ? Path.Combine(_package.DirectoryPath, "__must_not_exist__") : _package.DirectoryPath;
             if (_case == ContainmentCase.CreateFailure && Directory.Exists(cwd)) throw new HelperRejectionException(HelperRejectionReason.ExpectedFaultNotInstalled);
+            long creationStartedAt = Stopwatch.GetTimestamp();
             bool created = CreateProcessW(_package.ExecutablePath, command, 0, 0, true,
-                Suspended | ExtendedStartup | UnicodeEnvironment | NoWindow, block, cwd, ref startup, out var info);
+                launch.Arguments.CreationFlags, block, cwd, ref startup, out var info);
+            long creationReturnedAt = Stopwatch.GetTimestamp();
             if (!created)
             {
                 var reason = _case switch
@@ -135,6 +142,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             ProcessId = checked((int)info.ProcessId);
             Stage = "Containment";
             ProcessCreationTime = CreationTime(_process);
+            long identityRetainedAt = Stopwatch.GetTimestamp();
             if (_accounting is not null)
             {
                 _accounting.Root = new(ProcessId, ProcessCreationTime);
@@ -146,6 +154,13 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
             if (!inside || !string.Equals(ImagePath(_process), _package.ExecutablePath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Created helper identity/containment mismatch.");
             _membershipVerified = true; // Actual IsProcessInJob and retained image check above succeeded.
+            if (_accounting is not null)
+            {
+                var file = _package.Manifest.Files.Single(entry => entry.Path == _package.Manifest.Executable);
+                _accounting.RecordLaunch(new(_accounting.Binding, new(ProcessId, ProcessCreationTime), _package.ExecutablePath,
+                    file.Sha256, _package.Manifest.HelperSubsystem, launch.Arguments, true, 0,
+                    creationStartedAt, creationReturnedAt, identityRetainedAt, Stopwatch.GetTimestamp()));
+            }
             Emit("before-resume", [new(ProcessId, ProcessCreationTime)]); PauseAt(ContainmentCase.ParentDeathBeforeResume);
             if (_accounting is not null) _accounting.CaptureAndCoverAsync("before-resume", Lifetime).GetAwaiter().GetResult();
             Stage = "Resume";
@@ -333,10 +348,13 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
     {
         public nint Pointer { get; private set; }
         private nint _jobs, _handles; private bool _initialized;
-        public CreationAttributes(SafeFileHandle job, SafeFileHandle parent, ContainmentCase fault)
+        public CreationAttributes(SafeFileHandle job, SafeFileHandle parent, ContainmentCase fault, InertLaunchDescriptor launch)
         {
             try
             {
+                if (launch.JobHandle != job.DangerousGetHandle() || launch.ParentHandle != parent.DangerousGetHandle() ||
+                    launch.Arguments.Parent.ProcessId != GetProcessId(parent) || launch.Arguments.Parent.CreationTime != CreationTime(parent))
+                    throw new InvalidDataException("Launch handle identity changed.");
                 Check(GetHandleInformation(job, out uint jobFlags));
                 Check(GetHandleInformation(parent, out uint parentFlags));
                 if ((jobFlags & 1) != 0 || (parentFlags & 1) == 0) throw new InvalidDataException("Invalid creation handle inheritance.");
@@ -345,9 +363,9 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease
                 Pointer = Marshal.AllocHGlobal((int)size);
                 Check(InitializeProcThreadAttributeList(Pointer, 2, 0, ref size)); _initialized = true;
                 _jobs = Marshal.AllocHGlobal(IntPtr.Size); _handles = Marshal.AllocHGlobal(IntPtr.Size);
-                nint jobValue = fault == ContainmentCase.ContainmentFailure ? 1 : job.DangerousGetHandle();
+                nint jobValue = fault == ContainmentCase.ContainmentFailure ? 1 : launch.JobHandle;
                 Marshal.WriteIntPtr(_jobs, jobValue);
-                Marshal.WriteIntPtr(_handles, fault == ContainmentCase.InheritanceFailure ? 0 : parent.DangerousGetHandle());
+                Marshal.WriteIntPtr(_handles, fault == ContainmentCase.InheritanceFailure ? 0 : launch.ParentHandle);
                 if (Marshal.ReadIntPtr(_handles) != parent.DangerousGetHandle())
                     throw new HelperRejectionException(HelperRejectionReason.InvalidInheritedHandleList);
                 nuint attribute = fault == ContainmentCase.AttributeFailure ? unchecked((nuint)0x7fffffff) : JobList;

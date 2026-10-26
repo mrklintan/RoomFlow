@@ -37,8 +37,13 @@ try {
     $pe = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $payload 'RoomFlow.Containment.exe')))
     try {
         $pe.BaseStream.Position = 0x3c
-        $pe.BaseStream.Position = $pe.ReadInt32()
+        $imageHeaderOffset = $pe.ReadInt32()
+        $pe.BaseStream.Position = $imageHeaderOffset
         if ($pe.ReadUInt32() -ne 0x4550 -or $pe.ReadUInt16() -ne 0x8664) { throw 'Inert apphost must be PE x64.' }
+        $pe.BaseStream.Position = $imageHeaderOffset + 24
+        if ($pe.ReadUInt16() -ne 0x20b) { throw 'Inert apphost must be PE32+.' }
+        $pe.BaseStream.Position = $imageHeaderOffset + 92
+        if ($pe.ReadUInt16() -ne 3) { throw 'Detached helper contract requires console subsystem3.' }
     } finally { $pe.Dispose() }
     $files = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
         if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse point in payload.' }
@@ -47,7 +52,7 @@ try {
     })
     if ($files.Count -gt 512 -or ($files | Measure-Object Bytes -Sum).Sum -gt 512MB) { throw 'Payload exceeds reviewed capacity.' }
     $manifestPath = Join-Path $payload 'containment-manifest.json'
-    [ordered]@{ Version=3; AccountingSchema=1; InspectionPolicy='Inspection.RootHelperOnly.v1'; SourceCommit=$head; WorkspaceRoot=$repo; WindowsBuild=[Environment]::OSVersion.VersionString; Executable='RoomFlow.Containment.exe'; Files=$files } |
+    [ordered]@{ Version=4; AccountingSchema=2; InspectionPolicy='Inspection.RootHelperOnly.v1'; LaunchProfile='DetachedConsoleHelper.v1'; HelperCreationFlags=0x0008040C; HelperSubsystem=3; SourceCommit=$head; WorkspaceRoot=$repo; WindowsBuild=[Environment]::OSVersion.VersionString; Executable='RoomFlow.Containment.exe'; Files=$files } |
         ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
     $manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
     $receipt = [ordered]@{ sourceCommit=$head; sourceClean=$true; manifest=$manifestPath; manifestSha256=$manifestHash;

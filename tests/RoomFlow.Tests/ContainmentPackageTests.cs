@@ -95,14 +95,32 @@ public sealed class ContainmentPackageTests
     }
 
     [Theory]
-    [InlineData(2, 1, "Inspection.RootHelperOnly.v1")]
-    [InlineData(3, 0, "Inspection.RootHelperOnly.v1")]
-    [InlineData(3, 1, "Inspection.AllowAuxiliary.v1")]
-    [InlineData(3, 1, "")]
+    [InlineData(3, 1, "Inspection.RootHelperOnly.v1")]
+    [InlineData(4, 1, "Inspection.RootHelperOnly.v1")]
+    [InlineData(4, 2, "Inspection.AllowAuxiliary.v1")]
+    [InlineData(4, 2, "")]
     public void LegacyOrUnknownAccountingPolicyCannotBeActivated(int version, int schema, string policy)
     {
         using var fixture = new BundleFixture();
         fixture.ReplaceManifest(fixture.Manifest with { Version = version, AccountingSchema = schema, InspectionPolicy = policy });
+        Assert.Throws<InvalidDataException>(() => fixture.Open());
+    }
+
+    [Theory]
+    [InlineData("profile")]
+    [InlineData("legacy-mask")]
+    [InlineData("combined-mask")]
+    [InlineData("subsystem")]
+    public void UnknownLaunchContractCannotActivateOtherwiseValidPinnedBundle(string changed)
+    {
+        using var fixture = new BundleFixture();
+        fixture.ReplaceManifest(changed switch
+        {
+            "profile" => fixture.Manifest with { LaunchProfile = "Unreviewed.v1" },
+            "legacy-mask" => fixture.Manifest with { HelperCreationFlags = 0x08080404 },
+            "combined-mask" => fixture.Manifest with { HelperCreationFlags = 0x0808040c },
+            _ => fixture.Manifest with { HelperSubsystem = 2 }
+        });
         Assert.Throws<InvalidDataException>(() => fixture.Open());
     }
 
@@ -154,7 +172,8 @@ public sealed class ContainmentPackageTests
             foreach (string name in names) File.WriteAllText(Path.Combine(Bundle, name), "Synthetic file only. Never executed.");
             var files = names.Select(n => new ContainmentFile(n, new FileInfo(Path.Combine(Bundle, n)).Length,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Bundle, n)))))).ToArray();
-            Manifest = new(3, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 1, ProcessAccountingContract.Policy); ReplaceManifest(Manifest);
+            Manifest = new(4, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 2, ProcessAccountingContract.Policy,
+                InertLaunchContract.Profile, InertLaunchContract.CreationFlags, InertLaunchContract.Subsystem); ReplaceManifest(Manifest);
         }
         public void ReplaceManifest(ContainmentManifest manifest)
         {

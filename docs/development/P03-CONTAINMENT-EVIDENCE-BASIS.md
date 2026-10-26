@@ -6,7 +6,15 @@ ACCEPTED under actual110934Z review because of unexplained membership/incomplete
 coverage. R05 remains OPEN. Its exact accounting correction plan was independently accepted
 at120629Z (SHA256 E34D0A99915087CE29E5DA84E5E6C8361B3749B88D2FD794707FE020D96EEF48).
 
-This new candidate uses manifestv3/accounting-schema1/Inspection.RootHelperOnly.v1, complete
+The later single781 Inspection was independently accepted only for observed fail-closed
+accounting/cleanup, and rejected for positive qualification because of an unexpected member.
+That run's assignment is consumed. The primary detached-helper plan1349Z was accepted at
+140144Z for separately assigned implementation only; source/package and actual results remain
+unaccepted. The helper-only mask0x0008040C and mandatory bound launch receipt are described in
+the current package contract. They do not establish that extra processes cannot appear.
+
+This new candidate uses manifestv4/accounting-schema2/Inspection.RootHelperOnly.v1 and compiled
+DetachedConsoleHelper.v1 with precise typed accounting causes, complete
 bounded Job/ledger records, independent observer coverage and final-empty/reference-release
 evidence as described in the [current package contract](P03-CONTAINMENT-PACKAGE.md). Unknown
 or missing identities/images/relationships/exits cannot qualify. The observer closes its
