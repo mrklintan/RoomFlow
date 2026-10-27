@@ -122,7 +122,7 @@ public sealed class OfflineMfRegressionTests
     [Fact]
     public void CodecFailurePreservesActualStageAndHresultWithoutInventingCleanupCause()
     {
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=1,mode="OfflineMf",source=new string('B',40),codecSucceeded=false,errorStage="Decode",hresult=unchecked((int)0xC00D36B4),audioQualified=false});
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=1,mode="OfflineMf",source=new string('B',40),codecSucceeded=false,errorStage="Decode",hresult=unchecked((int)0xC00D36B4),shutdownHresult=(int?)null,audioQualified=false});
         var failure=Assert.Throws<OfflineMfCodecException>(()=>OfflineMfMeasurements.Validate(bytes,new('B',40),122880));
         Assert.Equal("Decode",failure.Stage);Assert.Equal(unchecked((int)0xC00D36B4),failure.NativeHresult);
         var bad=Encoding.UTF8.GetString(bytes).Replace("Decode","untrusted",StringComparison.Ordinal);

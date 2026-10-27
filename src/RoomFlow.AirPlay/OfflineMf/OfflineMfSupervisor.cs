@@ -16,23 +16,31 @@ using static RoomFlow.AirPlay.Containment.WindowsContainmentNative;
 
 namespace RoomFlow.AirPlay.OfflineMf;
 
-public sealed class OfflineMfCodecException(string stage, int? nativeHresult) : IOException("Offline MF codec failed at " + stage)
-{ public string Stage { get; } = stage; public int? NativeHresult { get; } = nativeHresult; }
+public sealed class OfflineMfCodecException(string stage, int? nativeHresult, int? shutdownHresult = null) : IOException("Offline MF codec failed at " + stage)
+{ public string Stage { get; } = stage; public int? NativeHresult { get; } = nativeHresult; public int? ShutdownHresult { get; } = shutdownHresult; }
 
 // Dormant: only the explicit standalone CLI calls this; the app has no reference/composition change.
 [SupportedOSPlatform("windows")]
 public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
 {
-    public async Task RunAsync(OfflineMfPackage package, string output, CancellationToken caller)
+    public async Task RunAsync(OfflineMfPackage package, string output, ContainmentExecutionLock execution, CancellationToken caller)
     {
+        execution.QuarantineBeforeCreation();
         var reservation = ownership.Reserve(); reservation.Attach();
         var lease = new Lease(package);
         try { await lease.RunAsync(output, caller).ConfigureAwait(false); }
         finally
         {
             bool confirmed = await lease.CleanupAsync().ConfigureAwait(false);
-            if (confirmed) reservation.ConfirmReaped(); // Otherwise keep ownership quarantined.
-            lease.Save(output, confirmed);
+            bool executionReleased = false; Exception? executionError = null;
+            if (confirmed)
+            {
+                reservation.ConfirmReaped();
+                try { execution.ConfirmOwnedCleanup(); executionReleased = true; }
+                catch (Exception error) { executionError = error; }
+            } // Otherwise both quarantines survive, including across fresh CLI invocations.
+            lease.Save(output, confirmed, executionReleased, executionError);
+            if (executionError is not null) throw new IOException("Durable execution exclusion was not released.", executionError);
             if (!confirmed) throw new IOException("Offline MF cleanup was not confirmed; ownership retained.");
         }
     }
@@ -142,7 +150,7 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
         {
             var binding = _binding!; var token = _work.Token;
             await Task.WhenAll(_control!.WaitForConnectionAsync(token), _data!.WaitForConnectionAsync(token)).ConfigureAwait(false);
-            Peer(_control, sid); Peer(_data, sid);
+            await OfflineMfClientFirstAdmission.ReadThenVerifyPeersAsync(_control, _data, () => { Peer(_control, sid); Peer(_data, sid); }, token).ConfigureAwait(false);
             var hello = await ReadAsync(_control, token).ConfigureAwait(false);
             if (hello.Kind != OfflineMfKind.Hello) throw new InvalidDataException("Offline MF Hello rejected.");
             var admission = new OfflineMfAdmission(binding); admission.Hello(hello.Binding, Stopwatch.GetTimestamp());
@@ -245,13 +253,14 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
             }
             catch (Exception error) { _cleanupError = error.GetType().Name; _cleanupNativeError = (error as System.ComponentModel.Win32Exception)?.NativeErrorCode ?? _finalRejection?.NativeError ?? 0; Kill(); return false; }
         }
-        public void Save(string output, bool reaped) => File.WriteAllText(Path.Combine(output, "supervisor-result.json"), JsonSerializer.Serialize(new
+        public void Save(string output, bool reaped, bool executionReleased, Exception? executionError) => File.WriteAllText(Path.Combine(output, "supervisor-result.json"), JsonSerializer.Serialize(new
         {
             Source = package.Manifest.Source, Manifest = package.ManifestHash, Mode = "OfflineMf", CodecCompleted = _completed,
             WorkError = _workError?.GetType().Name, WorkNativeError = (_workError as System.ComponentModel.Win32Exception)?.NativeErrorCode,
-            CodecErrorStage = (_workError as OfflineMfCodecException)?.Stage, CodecHresult = (_workError as OfflineMfCodecException)?.NativeHresult,
+            CodecErrorStage = (_workError as OfflineMfCodecException)?.Stage, CodecHresult = (_workError as OfflineMfCodecException)?.NativeHresult, CodecShutdownHresult = (_workError as OfflineMfCodecException)?.ShutdownHresult,
             CleanupError = _cleanupError, CleanupNativeError = _cleanupNativeError, FinalAccountingRejection = _finalRejection,
-            Reaped = reaped, OwnershipReleased = reaped, AudioQualified = false,
+            Reaped = reaped, OwnershipReleased = reaped, ExecutionExclusionReleased = executionReleased,
+            ExecutionExclusionError = executionError?.GetType().Name, ExecutionExclusionHresult = executionError?.HResult, AudioQualified = false,
             ArmedAt = _armed, FirstStop = _budget?.FirstStop, ReferencesReleasedAt = _released, Frequency = Stopwatch.Frequency,
             ChildPid = _binding?.ChildPid, ChildCreated = _binding?.ChildCreated,
             PermitBindingSha256 = _binding is null ? null : Convert.ToHexString(SHA256.HashData(_binding.Encode(OfflineMfKind.Hello))),

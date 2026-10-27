@@ -59,3 +59,12 @@ mod tests {
  #[test]fn inspect_stale_unknown_and_bootstrap_cannot_permit(){let p=good();for kind in [0,1,3,4,5,6,99]{assert!(Admission::new(p.clone()).permit(&p.message(kind),1).is_err());}assert!(Admission::new(p.clone()).permit(&p.message(2),20000).is_err());assert!(Packet::parse(b"{\"kind\":\"Inspect\"}",false).is_err());let mut bootstrap=p.message(0);bootstrap.0[16..28].fill(0);assert!(Packet::parse(&bootstrap.0,true).is_ok());assert!(Packet::parse(&bootstrap.0,false).is_err());}
  #[test]fn bounded_pcm_sequence_origin_format_and_end(){let mut s=PcmState::new(4096).unwrap();let mut h=[0;24];h[16..20].copy_from_slice(&4096u32.to_le_bytes());h[20..].copy_from_slice(&0xAC440210u32.to_le_bytes());assert!(!s.accept(&h,&[0;4096]).unwrap());assert!(s.accept(&h,&[0;4096]).is_err());let mut end=[0;24];end[20..].copy_from_slice(&0xAC440210u32.to_le_bytes());assert!(PcmState::new(4096).unwrap().accept(&end,&[]).is_err());for p in [0,8,16,20]{let mut bad=h;bad[p]^=1;assert!(PcmState::new(4096).unwrap().accept(&bad,&[0;4096]).is_err());}assert!(PcmState::new(MAX_INPUT+4096).is_err());}
 }
+
+// Public channel-specific discriminators are written before Hello/permit/PCM on BOTH pipes.
+pub fn send_client_first(control:&mut impl std::io::Write,data:&mut impl std::io::Write)->std::io::Result<()> {
+ control.write_all(b"RFMF-C01")?;control.flush()?;
+ data.write_all(b"RFMF-D01")?;data.flush()
+}
+#[cfg(test)]mod client_first_tests {
+ #[test]fn both_channels_write_before_any_server_read(){let(mut c,mut d)=(Vec::new(),Vec::new());super::send_client_first(&mut c,&mut d).unwrap();assert_eq!(c,b"RFMF-C01");assert_eq!(d,b"RFMF-D01");}
+}

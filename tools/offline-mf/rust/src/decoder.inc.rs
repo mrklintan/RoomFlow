@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // RoomFlow offline extension, 2026-10-27. Only called after the distinct native permit.
-pub(crate) struct MfDecoder<'a> { transform: IMFTransform, _encoder: &'a Native }
-impl Native {
-    pub(crate) fn decoder(&self) -> Result<MfDecoder<'_>, AacEncoderError> {
+pub(crate) struct MfDecoder<'a,'s> { transform: IMFTransform, _encoder: &'a Native<'s> }
+impl<'s> Native<'s> {
+    pub(crate) fn decoder(&self) -> Result<MfDecoder<'_,'s>, AacEncoderError> {
         unsafe {
             let transform: IMFTransform = CoCreateInstance(&CMSAACDecMFT, None::<&IUnknown>, CLSCTX_INPROC_SERVER)?;
             let input = self.transform.GetOutputCurrentType(self.output_id)?;
@@ -25,7 +25,7 @@ impl Native {
         Err(fail("encoder drain limit"))
     }
 }
-impl MfDecoder<'_> {
+impl MfDecoder<'_,'_> {
     pub(crate) fn submit(&mut self,unit:&AccessUnit,out:&mut Vec<u8>,cancel:&AtomicBool)->Result<(),AacEncoderError>{
         unsafe{
             let buffer=MFCreateMemoryBuffer(unit.payload.len() as u32)?;let lock=BufferLock::new(&buffer)?;
@@ -65,4 +65,4 @@ impl MfDecoder<'_> {
         Err(fail("decoder drain limit"))
     }
 }
-impl Drop for MfDecoder<'_>{fn drop(&mut self){unsafe{let _=self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING,0);}}}
+impl Drop for MfDecoder<'_,'_>{fn drop(&mut self){unsafe{let _=self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING,0);}}}

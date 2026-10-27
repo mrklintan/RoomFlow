@@ -17,12 +17,13 @@ public static class OfflineMfMeasurements
                 r.GetProperty("source").GetString() != source || r.GetProperty("audioQualified").GetBoolean()) throw Invalid();
             if (!r.GetProperty("codecSucceeded").GetBoolean())
             {
-                if (!keys.SetEquals(["version","mode","source","codecSucceeded","errorStage","hresult","audioQualified"])) throw Invalid();
+                if (!keys.SetEquals(["version","mode","source","codecSucceeded","errorStage","hresult","shutdownHresult","audioQualified"])) throw Invalid();
                 string? stage = r.GetProperty("errorStage").GetString();
-                if (stage is not ("Input" or "EncoderInit" or "Encode" or "EncoderDrain" or "DecoderInit" or "Decode" or "DecoderDrain" or "EncodedCapacity")) throw Invalid();
+                if (stage is not ("Input" or "EncoderInit" or "Encode" or "EncoderDrain" or "DecoderInit" or "Decode" or "DecoderDrain" or "EncodedCapacity" or "PlatformShutdown")) throw Invalid();
                 int? hresult = r.GetProperty("hresult").ValueKind == JsonValueKind.Null ? null : r.GetProperty("hresult").GetInt32();
-                if (hresult is >= 0) throw Invalid();
-                throw new OfflineMfCodecException(stage, hresult);
+                int? shutdown = r.GetProperty("shutdownHresult").ValueKind == JsonValueKind.Null ? null : r.GetProperty("shutdownHresult").GetInt32();
+                if (hresult is >= 0 || shutdown is >= 0 || (stage == "PlatformShutdown" && (hresult is not null || shutdown is null))) throw Invalid();
+                throw new OfflineMfCodecException(stage, hresult, shutdown);
             }
             if (!keys.SetEquals(["version","mode","source","codecSucceeded","rate","channels","bits","asc","inputFrames","accessUnits","encodedBytes","decodedFrames","leftCorrelation","rightCorrelation","crossLeft","crossRight","leftLag","rightLag","candidateCriteriaPassed","audioQualified"])) throw Invalid();
             if (r.GetProperty("rate").GetInt32() != 44100 || r.GetProperty("channels").GetInt32() != 2 || r.GetProperty("bits").GetInt32() != 16 ||

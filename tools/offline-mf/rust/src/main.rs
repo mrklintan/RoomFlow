@@ -37,6 +37,7 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
  if unsafe{ProcessIdToSessionId(parent_pid,&mut parent_session)}==0 || unsafe{ProcessIdToSessionId(std::process::id(),&mut child_session)}==0 || parent_session!=child_session{return Err(protocol::invalid().into());}
  let binding=bootstrap.child(std::process::id(),created(unsafe{GetCurrentProcess()})?)?;
  let mut control=connect(&args[1],parent_pid)?;let mut data=connect(&args[2],parent_pid)?;
+ protocol::send_client_first(&mut control,&mut data)?;
  binding.message(1).write(&mut control)?;
  let permit=Packet::read(&mut control)?;let mut admission=Admission::new(binding.clone());admission.permit(&permit,now()?)?;
  binding.message(3).write(&mut control)?;
@@ -61,7 +62,7 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
  // FIRST native codec operation: only after authenticated, single-use permit + exact input hash.
  let report=match probe::run(&pcm.bytes,&cancel){
   Ok(report)=>report,
-  Err(error)=>format!("{{\"version\":1,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":false,\"errorStage\":\"{}\",\"hresult\":{},\"audioQualified\":false}}",env!("ROOMFLOW_SOURCE_SHA"),error.stage,error.hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into())).into_bytes()
+  Err(error)=>format!("{{\"version\":1,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":false,\"errorStage\":\"{}\",\"hresult\":{},\"shutdownHresult\":{},\"audioQualified\":false}}",env!("ROOMFLOW_SOURCE_SHA"),error.stage,error.hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into()),error.shutdown_hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into())).into_bytes()
  };
  if report.len()>4096 || cancel.load(Ordering::Acquire) || !binding.current(now()?){return Err(protocol::invalid().into());}
  data.write_all(&(report.len() as u32).to_le_bytes())?;data.write_all(&report)?;data.flush()?;

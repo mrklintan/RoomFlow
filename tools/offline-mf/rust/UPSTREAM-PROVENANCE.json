@@ -17,14 +17,14 @@
       "upstreamPath": "crates/audio-codec/src/mf_backend.rs",
       "researchGitBlob": "5a535e9fae6673f12fd161e9141885e608898e26",
       "originalSha256": "E16B41A22AA08C7C17254B5D1D52137051639C6B4CA8CE14A68E2FC314A2FCF8",
-      "change": "None"
+      "change": "Borrow separate MF/COM session in retained, unused backend scaffold"
     },
     {
       "source": "C:\\Users\\Admin\\Documents\\Codex\\2026-10-25\\roomflow-kodbyggare\\work\\p02-mf-c01\\OpenAir-mf\\crates\\audio-codec\\src\\mf_native.rs",
       "upstreamPath": "crates/audio-codec/src/mf_native.rs",
       "researchGitBlob": "66170d3dfd099b7810bc1b917370a6a72d36d13a",
       "originalSha256": "ED10B837DB99AAB3E4BF02385A90A0D7C92E2088F27B2A495ADE82E455AB1926",
-      "change": "Preserve typed HRESULT and include separately authored decoder extension"
+      "change": "Preserve typed HRESULT; include decoder extension; separate borrowed transform/session lifetimes with explicit checked one-attempt MFShutdown and destructor fallback"
     }
   ],
   "originalPrivateArchiveCopied": false

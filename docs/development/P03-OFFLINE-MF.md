@@ -11,7 +11,7 @@ This is not a sender, system capture, receiver connection or audio qualification
 The helper is GPL-3.0-only and reuses three approved OpenAir/MF source files at
 research9446d2ce42680a39443c3876a56e3869f82e7019 over upstream
 f874469faf8228f4620abc3cfd3fecc19907bb0a. Original Git blobs/SHA256 and the small
-typed-HRESULT/decoder extension are recorded in rust/UPSTREAM-PROVENANCE.json;
+typed-HRESULT/decoder/session lifecycle extensions are recorded in rust/UPSTREAM-PROVENANCE.json;
 original license/notices remain. No original private archive is copied. The new
 Cargo.lock derives only existing registry versions/sources/checksums from the
 approved MF lock; windows0.54.0, sha2 0.10.9 and thiserror1.0.69 are exact. No FDK
@@ -20,7 +20,12 @@ selection and non-Windows targets. No OS codec DLL is copied.
 
 Both CLIs reject default/unknown arguments. A future explicit supervisor invocation
 requires a fully pinned local package; file locks prevent payload substitution.
-It reserves ownership and the shared cross-process execution lock. Creation uses
+It reserves ownership and the shared cross-process execution lock. Before any child
+creation, it durably writes an owner marker into that exclusively held lock file.
+Only the same live scope can clear its marker after confirmed owned cleanup.
+Exception, process death and Dispose leave quarantine intact across fresh CLI
+invocations; both proof CLIs reject any nonempty marker, including partial writes.
+There is no automatic reset or PID-based recovery. Recovery needs separate review. Creation uses
 the original detached x64 profile and creation-time JOB_LIST/handle allowlist,
 never create-then-assign. Returned process/thread handles are retained before
 metadata queries; failures clean up only owned handles/Job. No PID cleanup or
@@ -35,7 +40,10 @@ The new binary control vocabulary cannot parse or upgrade Inspect. OfflineMf is
 a single-use permit bound to retained child PID/creation time, inherited parent
 identity, generation, nonce, source, manifest, input hash/length, mode and original
 QPC deadline/frequency. Parent authenticates both pipe peers by retained identity,
-session and impersonated user SID. Helper checks pipe server PID and inherited
+session and impersonated user SID. The helper first writes public fixed eight-byte
+RFMF-C01/RFMF-D01 discriminators on control/data respectively. The parent reads and
+validates BOTH before either peer/SID check, Hello admission or permit. No PCM or
+permit is needed to make these client-originated reads possible. Helper checks pipe server PID and inherited
 live parent identity/session. Stale, foreign, replayed, wrong-mode, malformed or
 cancelled messages fail closed. Binding/nonces are not printed or saved raw.
 
@@ -61,13 +69,21 @@ retains/drains encoded tail units, configures the OS AAC decoder from the actual
 encoder output media type and validates decoded S16LE stereo44100Hz. Bounds are
 128 access units/8MiB encoded,1MiB decoded,64 pump steps per submission/drain.
 Encoder/decoder errors retain their stage and raw HRESULT separately from cleanup.
+The actual probe borrows a separate MF/COM session; decoder, encoder and media
+objects drop before explicit checked MFShutdown. Success is returned only after
+shutdown succeeds. Failure reports retain primary stage/HRESULT and independent
+shutdownHresult together; a shutdown-only failure has stage PlatformShutdown.
+Drop is a one-attempt fallback for unwinding, never a retry of checked shutdown.
+COM uninitialization follows shutdown; parent Job cleanup remains independent.
 
 Only measured counts, negotiated-type checks, correlations, lag and candidate
 criteria are reported; AudioQualified remains false. Candidate thresholds are
 same-channel correlation>=0.80, margin over opposite-channel correlation>=0.20,
 L/R lag difference<=1frame, measured lag within+/-8192frames and decoded count
 within input-8192 through input+16384. Search is bounded and scores are recomputed
-at the denser resolution. These proposed probe criteria need independent review
+over ALL overlapping samples at the final selected lag for both same-channel and
+cross-channel scores. Coarse sampling is only a bounded search hint; refinement
+also uses all samples. Periodic 75-percent inversion cannot alias into a pass. These proposed probe criteria need independent review
 before an actual assignment; no codec/priming PASS is inferred from compilation.
 
 The codec/decoder mapping follows Microsoft's [AAC encoder](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder),

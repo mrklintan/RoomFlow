@@ -188,8 +188,7 @@ internal static class Program
         using var package = new PinnedContainmentPackage(args[1], args[2], args[3]);
         if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) return 2;
         string output = package.RequireEvidenceDirectory(args[5]);
-        using var executionLock = new FileStream(Path.Combine(package.Manifest.WorkspaceRoot, "artifacts", "containment-evidence", ".execution.lock"),
-            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var executionLock = ContainmentExecutionLock.Acquire(Path.Combine(package.Manifest.WorkspaceRoot, "artifacts", "containment-evidence", ".execution.lock"));
         var request = new AccountingRequest(Guid.NewGuid(), args[3], args[2], Environment.OSVersion.VersionString, fault.ToString(), ContainmentCasePolicy.For(fault));
         AccountingFiles.Write(output, "accounting-request", request);
         string ownerDirectory = Path.Combine(output, "owner");
@@ -387,8 +386,7 @@ internal static class Program
         using var package = new PinnedContainmentPackage(args[1], args[2], args[3]);
         if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) throw new PlatformNotSupportedException("Windows build differs from the reviewed package.");
         string output = package.RequireEvidenceDirectory(args[5]);
-        using var executionLock = new FileStream(Path.Combine(package.Manifest.WorkspaceRoot, "artifacts", "containment-evidence", ".execution.lock"),
-            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var executionLock = ContainmentExecutionLock.Acquire(Path.Combine(package.Manifest.WorkspaceRoot, "artifacts", "containment-evidence", ".execution.lock"));
         string ownerDirectory = Path.Combine(output, "owner");
         var fault = ContainmentArguments.ParseCase(args[4]);
         var start = new ProcessStartInfo(package.ExecutablePath)

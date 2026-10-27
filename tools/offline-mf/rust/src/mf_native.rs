@@ -19,12 +19,27 @@ impl ComApartment {
     }
 }
 impl Drop for ComApartment { fn drop(&mut self) { unsafe { CoUninitialize(); } } }
-struct MfPlatform;
-impl MfPlatform { fn new() -> Result<Self, AacEncoderError> { unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET)?; } Ok(Self) } }
-impl Drop for MfPlatform { fn drop(&mut self) { unsafe { let _ = MFShutdown(); } } }
+struct MfPlatform(crate::shutdown::CheckedShutdown<fn()->Result<(),i32>>);
+impl MfPlatform {
+    fn new() -> Result<Self, AacEncoderError> {
+        unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET)?; }
+        Ok(Self(crate::shutdown::CheckedShutdown::new(||unsafe { MFShutdown().map_err(|e|e.code().0) })))
+    }
+    fn shutdown(&mut self) -> Result<(),i32> { self.0.finish() }
+}
 
-/// Field order releases transform before MF shutdown, then COM uninitialization on this worker.
-pub(crate) struct Native {
+pub(crate) struct MfSession { mf: MfPlatform, _com: ComApartment }
+impl MfSession {
+    pub(crate) fn new() -> Result<Self, AacEncoderError> {
+        let com = ComApartment::new()?;
+        Ok(Self { mf: MfPlatform::new()?, _com: com })
+    }
+    // Mutable borrow requires every borrowed encoder/decoder/transform to be released first.
+    pub(crate) fn shutdown(&mut self) -> Result<(),i32> { self.mf.shutdown() }
+}
+
+/// Transform cannot outlive its MF/COM session on this worker.
+pub(crate) struct Native<'s> {
     transform: IMFTransform,
     input_id: u32,
     output_id: u32,
@@ -33,14 +48,11 @@ pub(crate) struct Native {
     emitted: u64,
     silent_accepts: u32,
     ended: bool,
-    _mf: MfPlatform,
-    _com: ComApartment,
+    _session: PhantomData<&'s MfSession>,
 }
 
-impl Native {
-    pub(crate) fn new() -> Result<Self, AacEncoderError> {
-        let com = ComApartment::new()?;
-        let mf = MfPlatform::new()?;
+impl<'s> Native<'s> {
+    pub(crate) fn new(_session: &'s MfSession) -> Result<Self, AacEncoderError> {
         unsafe {
             let transform: IMFTransform = CoCreateInstance(&AACMFTEncoder, None::<&IUnknown>, CLSCTX_INPROC_SERVER)?;
             let (mut inputs, mut outputs) = (0, 0);
@@ -80,7 +92,7 @@ impl Native {
             transform.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
             transform.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
             Ok(Self { transform, input_id, output_id, input_info, accepted: 0, emitted: 0,
-                silent_accepts: 0, ended: false, _mf: mf, _com: com })
+                silent_accepts: 0, ended: false, _session: PhantomData })
         }
     }
 
@@ -194,7 +206,7 @@ impl Native {
         Err(fail("MF final drain progress bound"))
     }
 }
-impl Drop for Native {
+impl Drop for Native<'_> {
     fn drop(&mut self) { if !self.ended { unsafe { let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0); } } }
 }
 

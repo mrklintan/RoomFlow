@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // RoomFlow MF-C01 compile-only research, 2026-10-25. CLI activation is forbidden.
 use crate::encoded::{fail, AccessUnit, AacEncoderError};
-use crate::mf_native::Native;
+use crate::mf_native::{Native,MfSession};
 use std::sync::{mpsc::{self, Receiver, SyncSender}, Arc, atomic::{AtomicBool, Ordering}};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -87,7 +87,11 @@ impl Drop for Backend {
 }
 
 fn run(input: Receiver<Command>, cancel: Arc<AtomicBool>, ready: SyncSender<Result<(), AacEncoderError>>) -> Result<(), AacEncoderError> {
-    let mut native = match Native::new() {
+    let session = match MfSession::new() {
+        Ok(session) => session,
+        Err(e) => { let _ = ready.send(Err(e)); return Err(fail("MF startup failed")); }
+    };
+    let mut native = match Native::new(&session) {
         Ok(native) => native,
         Err(e) => { let _ = ready.send(Err(e)); return Err(fail("MF startup failed")); }
     };
