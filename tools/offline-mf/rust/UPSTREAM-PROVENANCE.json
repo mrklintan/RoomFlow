@@ -1,0 +1,31 @@
+{
+  "upstream": "https://github.com/Antoinenz/OpenAir",
+  "upstreamCommit": "f874469faf8228f4620abc3cfd3fecc19907bb0a",
+  "researchCommit": "9446d2ce42680a39443c3876a56e3869f82e7019",
+  "researchPatchSha256": "8AE978875BFBEE282145460142A2DBCD0DAB59ED2E1B322E5D691A9ACB86B661",
+  "license": "GPL-3.0-only",
+  "files": [
+    {
+      "source": "C:\\Users\\Admin\\Documents\\Codex\\2026-10-25\\roomflow-kodbyggare\\work\\p02-mf-c01\\OpenAir-mf\\crates\\audio-codec\\src\\encoded.rs",
+      "upstreamPath": "crates/audio-codec/src/encoded.rs",
+      "researchGitBlob": "a519eb3fe41418c40fbedfc1870cb38becd02cf8",
+      "originalSha256": "1BC6F799EBA238D3B12699B39E12600EC584A75795333CB721541526DB93F315",
+      "change": "Add optional typed HRESULT; local failures retain None"
+    },
+    {
+      "source": "C:\\Users\\Admin\\Documents\\Codex\\2026-10-25\\roomflow-kodbyggare\\work\\p02-mf-c01\\OpenAir-mf\\crates\\audio-codec\\src\\mf_backend.rs",
+      "upstreamPath": "crates/audio-codec/src/mf_backend.rs",
+      "researchGitBlob": "5a535e9fae6673f12fd161e9141885e608898e26",
+      "originalSha256": "E16B41A22AA08C7C17254B5D1D52137051639C6B4CA8CE14A68E2FC314A2FCF8",
+      "change": "None"
+    },
+    {
+      "source": "C:\\Users\\Admin\\Documents\\Codex\\2026-10-25\\roomflow-kodbyggare\\work\\p02-mf-c01\\OpenAir-mf\\crates\\audio-codec\\src\\mf_native.rs",
+      "upstreamPath": "crates/audio-codec/src/mf_native.rs",
+      "researchGitBlob": "66170d3dfd099b7810bc1b917370a6a72d36d13a",
+      "originalSha256": "ED10B837DB99AAB3E4BF02385A90A0D7C92E2088F27B2A495ADE82E455AB1926",
+      "change": "Preserve typed HRESULT and include separately authored decoder extension"
+    }
+  ],
+  "originalPrivateArchiveCopied": false
+}

@@ -1,0 +1,22 @@
+[package]
+name = "roomflow-offline-mf"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+build = "build.rs"
+
+[features]
+default = ["mf-aac"]
+mf-aac = []
+fdk-aac = [] # Deliberately rejected by lib.rs; no FDK dependency exists.
+
+[dependencies]
+thiserror = "=1.0.69"
+sha2 = "=0.10.9"
+windows = { version = "=0.54.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_Media_MediaFoundation", "Win32_System_Threading", "Win32_System_Pipes", "Win32_System_Performance"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
