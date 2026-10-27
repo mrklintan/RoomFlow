@@ -224,10 +224,10 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
         finally { Marshal.FreeHGlobal(block); GC.KeepAlive(_job); GC.KeepAlive(_parent); }
     }
 
-    private void RecordInitializationFault(InitializationSite site, int error, bool success, long started, long returned)
+    private void RecordInitializationFault(InitializationSite site, int error, bool success, long started, long returned, UnsupportedAttributeInput? input = null)
     {
         if (!ContainmentCasePolicy.IsInitialization(_case) || _accounting is null) return;
-        InitializationFault = InitializationOracle.Observe(_accounting.Binding, _case, site, LaunchFault, error, success, started, returned);
+        InitializationFault = InitializationOracle.Observe(_accounting.Binding, _case, site, LaunchFault, error, success, started, returned, input);
     }
     public Task CaptureInitializationPostRejectionAsync() => _accounting!.CaptureAndCoverAsync("post-rejection", Lifetime);
     private void KillUnexpectedReturned()
@@ -501,7 +501,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
         public nint Pointer { get; private set; }
         private nint _jobs, _handles; private bool _initialized;
         public CreationAttributes(SafeFileHandle job, SafeFileHandle parent, ContainmentCase fault, InertLaunchDescriptor launch,
-            Action<InitializationSite, int, bool, long, long> observed)
+            Action<InitializationSite, int, bool, long, long, UnsupportedAttributeInput?> observed)
         {
             try
             {
@@ -521,16 +521,20 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                 Marshal.WriteIntPtr(_handles, fault == ContainmentCase.InheritanceFailure ? 0 : launch.ParentHandle);
                 if (Marshal.ReadIntPtr(_handles) != parent.DangerousGetHandle())
                 {
-                    long tick = Stopwatch.GetTimestamp(); observed(InitializationSite.ManagedHandleListGuard, 0, false, tick, tick);
+                    long tick = Stopwatch.GetTimestamp(); observed(InitializationSite.ManagedHandleListGuard, 0, false, tick, tick, null);
                     throw new HelperRejectionException(HelperRejectionReason.InvalidInheritedHandleList);
                 }
-                nuint attribute = fault == ContainmentCase.AttributeFailure ? unchecked((nuint)0x7fffffff) : JobList;
+                nuint attribute = fault == ContainmentCase.AttributeFailure ? (nuint)InitializationOracle.UnsupportedAttributeKey : JobList;
+                uint updateFlags = 0; nuint valueBytes = (nuint)IntPtr.Size; nint previousValue = 0, returnSize = 0;
+                var input = fault == ContainmentCase.AttributeFailure ? new UnsupportedAttributeInput((ulong)attribute,
+                    updateFlags, (int)valueBytes, _initialized, Marshal.ReadIntPtr(_jobs) == launch.JobHandle,
+                    previousValue == 0 && returnSize == 0) : null;
                 long updateStarted = Stopwatch.GetTimestamp();
-                bool accepted = UpdateProcThreadAttribute(Pointer, 0, attribute, _jobs, (nuint)IntPtr.Size, 0, 0);
+                bool accepted = UpdateProcThreadAttribute(Pointer, updateFlags, attribute, _jobs, valueBytes, previousValue, returnSize);
                 int updateError = accepted ? 0 : Marshal.GetLastWin32Error();
                 if (fault == ContainmentCase.AttributeFailure)
                 {
-                    observed(InitializationSite.UnknownAttributeUpdate, updateError, accepted, updateStarted, Stopwatch.GetTimestamp());
+                    observed(InitializationSite.UnknownAttributeUpdate, updateError, accepted, updateStarted, Stopwatch.GetTimestamp(), input);
                     throw new HelperRejectionException(accepted ? HelperRejectionReason.ExpectedFaultNotInstalled : HelperRejectionReason.UnknownCreationAttributeRejected, updateError);
                 }
                 Check(accepted);

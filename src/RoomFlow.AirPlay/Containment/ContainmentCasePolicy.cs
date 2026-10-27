@@ -2,7 +2,7 @@ namespace RoomFlow.AirPlay.Containment;
 
 public static class ContainmentCasePolicy
 {
-    public const int ManifestVersion = 7;
+    public const int ManifestVersion = 8;
     public static ContainmentCase[] Cases => [ContainmentCase.Inspection, ContainmentCase.Cancellation, ContainmentCase.Deadline,
         ContainmentCase.ChildCrash, ContainmentCase.MalformedControl, ContainmentCase.WrongNonce, ContainmentCase.WrongRequest,
         ContainmentCase.WrongPid, ContainmentCase.PeerPidMismatch, ContainmentCase.PeerSessionMismatch, ContainmentCase.AttributeFailure, ContainmentCase.InheritanceFailure, ContainmentCase.CreateFailure, ContainmentCase.ContainmentFailure];
@@ -14,9 +14,9 @@ public static class ContainmentCasePolicy
     public static bool IsPeer(ContainmentCase value) => value is ContainmentCase.PeerPidMismatch or ContainmentCase.PeerSessionMismatch;
     public static string For(ContainmentCase value) => value switch
     {
-        ContainmentCase.AttributeFailure or ContainmentCase.InheritanceFailure => value + ".NoReturnedRoot.v1",
-        ContainmentCase.CreateFailure => "CreateFailure.FailedCreation.v1",
-        ContainmentCase.ContainmentFailure => "ContainmentFailure.FailedAssociation.v1",
+        ContainmentCase.AttributeFailure or ContainmentCase.InheritanceFailure => value + ".NoReturnedRoot.v2",
+        ContainmentCase.CreateFailure => "CreateFailure.FailedCreation.v2",
+        ContainmentCase.ContainmentFailure => "ContainmentFailure.FailedAssociation.v2",
         _ => Allowed(value) ? value + ".RootHelperOnly.v1" : throw new ArgumentException("Case remains held.", nameof(value))
     };
     public static bool ValidManifestPolicies(string[]? policies) => policies is not null && policies.SequenceEqual(Cases.Select(For), StringComparer.Ordinal);

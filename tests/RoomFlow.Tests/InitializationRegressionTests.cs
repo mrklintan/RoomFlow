@@ -10,7 +10,7 @@ public sealed class InitializationRegressionTests
         ContainmentCase.CreateFailure, ContainmentCase.ContainmentFailure }.Select(v => new object[] { v });
     internal static ContainmentOwnerResult Good(ContainmentCase value)
     {
-        var binding = new AccountingBinding(2, new(Guid.NewGuid(), new('1',40), new('2',64), "synthetic", value.ToString(), ContainmentCasePolicy.For(value)), new(10,100), Guid.NewGuid());
+        var binding = new AccountingBinding(2, new(Guid.NewGuid(), new('1',40), new('2',64), InitializationOracle.UnsupportedAttributeWindowsBuild, value.ToString(), ContainmentCasePolicy.For(value)), new(10,100), Guid.NewGuid());
         JobSnapshot empty(int seq, string phase, long started, bool final = false) => new(binding, seq, phase,
             final ? InventoryKind.FinalEmptyJob : InventoryKind.CompleteJobSnapshot, started, started+1, 1000,
             new(true,0,0,0,0), new(true,0,0,4,8,[],0), new(true,0,0,0,0), [],[],AccountingStatus.Complete,AccountingReason.None);
@@ -20,7 +20,8 @@ public sealed class InitializationRegressionTests
             ContainmentCase.CreateFailure=>LaunchFault.MissingWorkingDirectory,_=>LaunchFault.InvalidJobHandle };
         var site=value switch {ContainmentCase.AttributeFailure=>InitializationSite.UnknownAttributeUpdate,ContainmentCase.InheritanceFailure=>InitializationSite.ManagedHandleListGuard,_=>InitializationSite.CreateProcess};
         int code=value switch {ContainmentCase.AttributeFailure=>87,ContainmentCase.InheritanceFailure=>0,ContainmentCase.CreateFailure=>3,_=>6};
-        var fault=InitializationOracle.Observe(binding,value,site,symbol,code,false,1050,1060);
+        var fault=InitializationOracle.Observe(binding,value,site,symbol,code,false,1050,1060,
+            value == ContainmentCase.AttributeFailure ? new(InitializationOracle.UnsupportedAttributeKey,0,8,true,true,true) : null);
         var trace=new InitializationTrace(new(binding,100,20100),fault,new(binding,1000,100,20100,0,0,0,0,0,new(StopTrigger.ExplicitStop,1200),1200,null,1205,0),true,null);
         var a=new ProcessAccountingResult(binding,snapshots,covers,new(binding,[],[],true,1220),new(binding,[],0,true,1240,1241),
             new(binding,empty(2,"final-empty",1260,true),true,true,1225,1240,AccountingReason.None),new(binding,true,true,true,true,1280),null,AccountingStatus.Complete,AccountingReason.None,Initialization:trace);
@@ -33,7 +34,7 @@ public sealed class InitializationRegressionTests
     [Theory,MemberData(nameof(Cases))]
     public void OnlyCompleteMeasuredNoRootAttemptCanQualify(ContainmentCase value)
     {
-        var r=Good(value);Assert.Equal(AccountingReason.None,InitializationOracle.Qualify(r.Accounting));Assert.True(Accept(value,r));
+        var r=Good(value);Assert.True(InitializationOracle.Assess(r.Accounting).Qualified);Assert.True(Accept(value,r));
         foreach(var bad in new[]{r with{Accounting=null},r with{Reaped=false},r with{KillError=5},r with{DeadlineExpired=true},r with{Outcome="Failed"},
             r with{FailureReason=HelperRejectionReason.ExpectedFaultNotInstalled},r with{Milestones=HelperMilestone.RootExited},r with{HelperProcessId=20},
             r with{HelperCreationTime=200},r with{ActualHelperExitCode=0x504F33},r with{Stage="PipePeer"},r with{NativeError=1234}})Assert.False(Accept(value,bad));
@@ -79,7 +80,7 @@ public sealed class InitializationRegressionTests
         {
             var cleanup=new ReturnedProcessCleanup(true,true,null,member,true,0,true,0x504F33,true);
             var bad=a with{Initialization=t with{Fault=success,NoRootReferencesAllocated=false,UnexpectedReturnedProcess=cleanup}};
-            Assert.NotEqual(AccountingReason.None,InitializationOracle.Qualify(bad));
+            Assert.False(InitializationOracle.Assess(bad).Qualified);
         }
         var unavailable=InitializationOracle.Observe(a.Binding,value,InitializationSite.CreateProcess,f.Fault,5,false,1050,1060);
         Assert.Equal(HelperRejectionReason.NativeInitializationFailed,unavailable.Reason);Assert.Equal(5,unavailable.NativeError);

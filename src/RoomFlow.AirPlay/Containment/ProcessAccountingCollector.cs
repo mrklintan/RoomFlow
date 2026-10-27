@@ -247,14 +247,17 @@ public sealed class ProcessAccountingCollector
     {
         _release = new(Binding, ipcDrained, _releasedAt > 0, true, true, Stopwatch.GetTimestamp());
         if (!WriteFinal("resource-release", _release, AccountingPhase.ResourceRelease)) _release = null;
-        if (_failure == AccountingReason.None && FinalAccountingRejection is null && ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(Binding.Request.Case)))
+        if (ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(Binding.Request.Case)))
         {
-            var reason = InitializationOracle.Qualify(RawResult(AccountingReason.None));
-            if (reason != AccountingReason.None) FinalFail(reason);
+            var assessment = InitializationOracle.Assess(RawResult(AccountingReason.None));
+            if (assessment.WorkFailure is { } work) Fail(work); // Preserve the already latched first work cause.
+            FinalAccountingRejection ??= assessment.CleanupFailure;
+            // CaseFailure is deliberately not an accounting or final-cleanup rejection.
         }
         // Only the otherwise complete positive path receives a final qualification failure here.
         // A prior protocol/accounting stop is not relabelled merely for its intentionally short prefix.
-        if (_failure == AccountingReason.None && FinalAccountingRejection is null && _snapshots.Count == ContainmentCasePolicy.Phases(Binding.Request.Case).Length && Root is not null)
+        if (!ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(Binding.Request.Case)) &&
+            _failure == AccountingReason.None && FinalAccountingRejection is null && _snapshots.Count == ContainmentCasePolicy.Phases(Binding.Request.Case).Length && Root is not null)
         {
             var reason = ProcessAccountingOracle.Qualify(RawResult(AccountingReason.None), Root, _package.ExecutablePath, RootFile().Sha256);
             if (reason != AccountingReason.None) FinalFail(reason);
@@ -266,10 +269,9 @@ public sealed class ProcessAccountingCollector
     {
         var reason = _failure != AccountingReason.None ? _failure : FinalAccountingRejection?.Reason ?? AccountingReason.None;
         var result = RawResult(reason);
+        if (ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(Binding.Request.Case))) return result;
         if (reason == AccountingReason.None) reason = Root is not null ?
             ProcessAccountingOracle.Qualify(result, Root, _package.ExecutablePath, RootFile().Sha256) : AccountingReason.MissingRecord;
-        if (_failure == AccountingReason.None && FinalAccountingRejection is null && ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(Binding.Request.Case)))
-            reason = InitializationOracle.Qualify(result);
         return result with { Status = reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), Reason = reason };
     }
     private static AccountingStatus Status(AccountingReason reason) => reason is AccountingReason.UnexpectedMember or AccountingReason.UnknownRole ? AccountingStatus.Fail : AccountingStatus.Incomplete;
