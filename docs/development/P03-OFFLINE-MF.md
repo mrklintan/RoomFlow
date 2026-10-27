@@ -83,7 +83,12 @@ L/R lag difference<=1frame, measured lag within+/-8192frames and decoded count
 within input-8192 through input+16384. Search is bounded and scores are recomputed
 over ALL overlapping samples at the final selected lag for both same-channel and
 cross-channel scores. Coarse sampling is only a bounded search hint; refinement
-also uses all samples. Periodic 75-percent inversion cannot alias into a pass. These proposed probe criteria need independent review
+also uses all samples. The overlap is the intersection of 0 <= i < inputFrames
+and 0 <= i + lag < decodedFrames: start=max(0,-lag), end=min(inputFrames,
+decodedFrames-lag), calculated with signed bounds before indexing. The same
+interval determines support and every search/refinement/final score, including
+shorter decoded output at negative lag. Minimum support remains max(1024,
+min(inputFrames,decodedFrames)/2). Periodic 75-percent inversion cannot alias into a pass. These proposed probe criteria need independent review
 before an actual assignment; no codec/priming PASS is inferred from compilation.
 
 The codec/decoder mapping follows Microsoft's [AAC encoder](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder),

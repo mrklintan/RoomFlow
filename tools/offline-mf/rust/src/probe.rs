@@ -42,10 +42,13 @@ fn run_codec(input:&[u8],cancel:&AtomicBool,session:&MfSession)->Result<Vec<u8>,
  Ok(report.into_bytes())
 }
 fn correlation(input:&[u8],output:&[u8],a:usize,b:usize,lag:i32,step:usize)->f64{
- let start=if lag<0{(-lag) as usize}else{0};let end=(input.len()/4).min((output.len()/4).saturating_sub(lag.max(0) as usize));
- if end.saturating_sub(start)<1024.max((input.len()/4).min(output.len()/4)/2){return 0.0;}
+ let input_frames=input.len()/4;let output_frames=output.len()/4;let signed_lag=i64::from(lag);
+ // Intersect 0 <= i < input_frames with 0 <= i + lag < output_frames.
+ // Keep the subtraction signed: negative lag extends the valid upper INPUT index.
+ let start=0_i64.max(-signed_lag);let end=(input_frames as i64).min(output_frames as i64-signed_lag);
+ if end-start<1024.max(input_frames.min(output_frames)/2) as i64{return 0.0;}
  let (mut xy,mut xx,mut yy)=(0.0,0.0,0.0);
- for i in (start..end).step_by(step){let j=(i as i64+lag as i64) as usize;if j>=output.len()/4{continue;}let read=|v:&[u8],p:usize|i16::from_le_bytes([v[p],v[p+1]]) as f64;
+ for i in (start as usize..end as usize).step_by(step){let j=(i as i64+signed_lag) as usize;let read=|v:&[u8],p:usize|i16::from_le_bytes([v[p],v[p+1]]) as f64;
   let x=read(input,i*4+a*2);let y=read(output,j*4+b*2);xy+=x*y;xx+=x*x;yy+=y*y;}
  if xx<=0.0 || yy<=0.0{0.0}else{xy/(xx*yy).sqrt()}
 }
@@ -96,3 +99,7 @@ pub fn alignment(input:&[u8],output:&[u8],a:usize,b:usize)->(f64,i32){
   }}
  }
 }
+
+#[cfg(test)]
+#[path = "overlap_tests.rs"]
+mod overlap_tests;
