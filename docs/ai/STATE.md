@@ -32,4 +32,4 @@ Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-
 Never read archive/ without Michael's explicit instruction.
 
 Active receipt: artifacts/ai/WP-001/coder/dispatch.json; correction handoff expected handoff/WP-001-coder.md.
-Michael: NEXT worker launches use a visible terminal window (-WindowStyle Normal); preserve active worker, stdout both shown and logged.
+Michael: future worker launches visible (-WindowStyle Normal), WITHOUT -NoExit; auto-close on completion, keep logs; do not restart active worker.

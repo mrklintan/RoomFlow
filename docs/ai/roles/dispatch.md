@@ -36,3 +36,5 @@ Run roles/Run-Worker.ps1 with Role, WorkId, Checkout C:\Git\RoomFlow-Workflow, M
 It rejects effort above high, captures requested configuration/PID/exit/log/handoff, and never starts a product/native runner.
 This is the real WP dispatch, not a model pre-test. The first WP-001 reviewer uses gpt-6.1-sol / medium.
 Michael requested visible worker terminals on 2026-10-28. NEXT launches use Start-Process -WindowStyle Normal (no hidden window); worker stdout is shown and logged. Do not restart an active worker for visibility. Conductor reads receipt/handoff routinely.
+
+Michael 2026-10-28: future worker terminals remain visible but MUST omit -NoExit. Close automatically after launcher finishes; preserve file logs/receipt/handoff. Do not append exit to worker prompts. Completed older idle terminal windows can be closed safely.
