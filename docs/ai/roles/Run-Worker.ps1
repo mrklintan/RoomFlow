@@ -23,7 +23,7 @@ Save-Receipt
 $promptText="You are the $Role for $WorkId. Read docs/ai/STATE.md first, then docs/ai/roles/$Role.md and docs/ai/work/$WorkId.md; execute only its CURRENT phase. Michael approved this file-based workflow, explicit per-task model/effort and reading its listed private local evidence; no pre-test. Do not read archive, old chats or coder narrative/handoff as a reviewer. Save your <=40-line own handoff at every real stop and return one completion line. Do not send cross-chat messages. Keep native/product/audio execution forbidden in this pre-use review phase. Requested model=$Model effort=$Effort; report actual runtime configuration only if exposed, otherwise unknown. Hard effort cap high."
 $promptText|Set-Content -LiteralPath (Join-Path $job 'prompt.txt') -Encoding UTF8
 $exe=(Get-Command codex -ErrorAction Stop).Source
-$arguments=@('exec','--cd',$root,'--model',$Model,'-c',('model_reasoning_effort="'+$Effort+'"'),'--sandbox','workspace-write','--approve-for-me','--json','--output-last-message',$state.lastMessage,'-')
+$arguments=@('exec','--cd',$root,'--model',$Model,'-c',('model_reasoning_effort="'+$Effort+'"'),'--approve-for-me','--json','--output-last-message',$state.lastMessage,'-')
 try {
  $state.status='running';Save-Receipt
  $promptText|& $exe @arguments 1> $state.log 2> (Join-Path $job 'stderr.log')

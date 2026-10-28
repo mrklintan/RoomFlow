@@ -16,7 +16,7 @@ $selectedEffort = 'medium'
 if ($selectedEffort -notin @('low','medium','high')) { throw 'Michael effort cap: high' }
 $promptText = 'Read docs/ai/STATE.md, docs/ai/roles/coder.md and docs/ai/work/WP-001.md; execute only the assigned scope. Save the handoff at every real stop.'
 # Use argument arrays and an explicit per-WP working directory; redirect logs to ignored artifacts/ai/WP-001/.
-$promptText | codex exec --cd $checkout --model $selectedModel -c "model_reasoning_effort=$selectedEffort" --sandbox workspace-write --approve-for-me --json --output-last-message $lastMessage -
+$promptText | codex exec --cd $checkout --model $selectedModel -c "model_reasoning_effort=$selectedEffort" --approve-for-me --json --output-last-message $lastMessage -
 ```
 This is a verified-help command pattern, not a tested successful dispatch or runtime-model proof.
 After approval conductor creates a bounded launcher that captures PID/exit/JSONL/final path and role configuration.
