@@ -17,3 +17,12 @@ TestResults/
 !/.env.example
 local.settings.json
 coordination-local/
+
+# Private workflow runtime data (existing tracked originals remain immutable)
+/docs/ai/handoff/*
+!/docs/ai/handoff/TEMPLATE.md
+/docs/ai/work/*
+!/docs/ai/work/TEMPLATE.md
+/docs/ai/status.json
+/docs/ai/.status.json.tmp
+/docs-ai.zip
