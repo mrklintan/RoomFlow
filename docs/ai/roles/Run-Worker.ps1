@@ -3,7 +3,8 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^WP-[0-9]{3}$')][string]$WorkId,
  [Parameter(Mandatory)][string]$Checkout,
  [Parameter(Mandatory)][ValidateSet('gpt-6.1-sol','gpt-6.1-terra','gpt-6-astra','gpt-6-luna')][string]$Model,
- [Parameter(Mandatory)][ValidateSet('low','medium','high')][string]$Effort
+ [Parameter(Mandatory)][ValidateSet('low','medium','high')][string]$Effort,
+ [switch]$ApprovedDeadlinePaths
 )
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath($Checkout)
@@ -24,6 +25,12 @@ $promptText="You are the $Role for $WorkId. Read docs/ai/STATE.md first, then do
 $promptText|Set-Content -LiteralPath (Join-Path $job 'prompt.txt') -Encoding UTF8
 $exe=(Get-Command codex -ErrorAction Stop).Source
 $arguments=@('exec','--cd',$root,'--model',$Model,'-c',('model_reasoning_effort="'+$Effort+'"'),'--approve-for-me','--json','--output-last-message',$state.lastMessage,'-')
+if($ApprovedDeadlinePaths){
+ if($Role -ne 'coder' -or $WorkId -ne 'WP-001'){throw 'Additional paths authorized only for WP-001 coder Deadline replacement'}
+ $approvedPaths=@('C:\Users\Admin\Documents\Codex\2026-10-27\roomflow-kodbyggare-2\work\blocked-control-e4db9c2\Deadline','C:\Git\RoomFlow\artifacts\containment-evidence')
+ foreach($approvedPath in $approvedPaths){$arguments+=@('--add-dir',$approvedPath)}
+ $state['approvedWritablePaths']=$approvedPaths;Save-Receipt
+}
 try {
  $state.status='running';Save-Receipt
  $promptText|& $exe @arguments 1> $state.log 2> (Join-Path $job 'stderr.log')

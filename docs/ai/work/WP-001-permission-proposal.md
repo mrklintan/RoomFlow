@@ -1,5 +1,5 @@
 # WP-001 permission blocker and proposed replacement scope
-Status: PROPOSED ONLY, not execution authority; no worker restart authorized by this document.
+Status: APPROVED by Michael in conductor chat 2026-10-28; ONE replacement attempt authorized.
 Observed: coder runner attempt exit1 at initial CreateDirectory; no preflight/state/native/Job/result created.
 Evidence: handoff/WP-001-coder.md and artifacts/ai/WP-001/coder/deadline-attempt-result.json.
 Cause: fresh CLI worker only has its workflow checkout writable; pinned runtime paths are outside it.
@@ -10,4 +10,4 @@ Required runtime paths: C:\Users\Admin\Documents\Codex\2026-10-27\roomflow-kodby
 C:\Git\RoomFlow\artifacts\containment-evidence (exact new Deadline output/prefix and existing shared .execution.lock only).
 All predecessor evidence, source, immutable package and Cancellation remain read-only. No arbitrary evidence deletion/lock reset.
 Same reviewed runner9B0929F2 full pin and source e4db9c28 remain mandatory; ordinary token, budgets and all gates unchanged.
-No sound/network, no permission bypass, no launch until this replacement scope is explicitly accepted.
+No sound/network, no permission bypass, replacement scope explicitly accepted; sandbox and automatic review remain enabled.

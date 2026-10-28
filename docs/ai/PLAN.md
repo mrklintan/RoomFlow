@@ -37,3 +37,4 @@ date | WP | role | model | effort | round | outcome
 2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | 3 | launched PID 20672; pre-use R02 review only; runtime model unexposed; initial CLI argument failure preserved
 2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | 3 | pre-use approved; exact one-once Deadline dispatched; no audio/network
 2026-10-28 | WP-001 | conductor | unchanged | unchanged | 3 | coder STOPPED: initial filesystem denial before native call; replacement permission proposal prepared; no retry
+2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | 3 | Michael approved exact paths and ONE replacement; initial denied attempt preserved; unchanged runner
