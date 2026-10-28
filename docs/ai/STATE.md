@@ -10,7 +10,7 @@ Published product head e4db9c2 has accepted source/package review and green mana
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
 Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
-Next: approved ONE Deadline replacement with explicit additional paths; then independent original-result review.
+Next: diagnose Windows sandbox denial read-only; replacement exhausted before native; no further runner attempt authorized.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
 Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
@@ -18,7 +18,7 @@ Models: roles/models.md; HARD effort cap high, reserved for largest/most complex
 Normal work medium; mechanical work low; no xhigh/max/ultra or automatic model escalation beyond high.
 One project conductor; fresh coder/reviewer per WP, no coder context passed to reviewer.
 One WP branch/PR; preserve existing PR4 as legacy transition exception, never duplicate it.
-WP-001: Michael approved bounded path scope; replacement coder Sol/medium launching, no audio/network.
+WP-001 BLOCKED: replacement finished with STOP; CreateDirectory denied despite confirmed writable roots; no native invocation.
 Old role chats idle: coder 01a17e2e-9937-7560-be4f-8f7b1ab76694; reviewer 01a17e2f-1fef-7c12-8de0-f5a2e5e38644.
 Their last reports are preserved; do not restart old assignments alongside new workers.
 Native once-only scopes remain consumed; no retries inferred from a new workflow/session.
@@ -31,5 +31,5 @@ Conductor session keeps current settings; worker model/effort explicit per dispa
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
 
-Active receipt: artifacts/ai/WP-001/coder/dispatch.json; expected handoff: handoff/WP-001-coder.md.
+Finished receipt: artifacts/ai/WP-001/coder/dispatch.json; STOP handoff: handoff/WP-001-coder.md.
 Michael: NEXT worker launches use a visible terminal window (-WindowStyle Normal); preserve active worker, stdout both shown and logged.

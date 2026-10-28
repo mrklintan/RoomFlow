@@ -38,3 +38,4 @@ date | WP | role | model | effort | round | outcome
 2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | 3 | pre-use approved; exact one-once Deadline dispatched; no audio/network
 2026-10-28 | WP-001 | conductor | unchanged | unchanged | 3 | coder STOPPED: initial filesystem denial before native call; replacement permission proposal prepared; no retry
 2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | 3 | Michael approved exact paths and ONE replacement; initial denied attempt preserved; unchanged runner
+2026-10-28 | WP-001 | conductor | unchanged | unchanged | 3 | replacement STOP before native; turn_context confirms BOTH writable roots, Sol medium and network false; backend logged policy_denied. Leaf Deadline absent. Root cause not proven; no retry or worker active.
