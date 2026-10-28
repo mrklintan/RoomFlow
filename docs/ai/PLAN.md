@@ -54,3 +54,4 @@ date | WP | role | model | effort | round | outcome
 2026-10-28 | WP-001 | conductor | no worker | n/a | approved extra cycle COMPLETE |718351f independently APPROVED;9 invalid cases0->3 safe fields,31 own controls,25 focused tests; Deadline still REJECTED; package/CI/runtime gates open
 2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | package-preuse gate | exact approved718351f immutable package+pure consumer checks; no source change/new coding round/native authority
 2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | package-preuse gate | immutable718351f manifestC8F16928 prepared, fresh independent inventory/consumer review; no native
+2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | package-preuse same scope | provider capacity failure, no verdict; single same-model safe restart, no native retry

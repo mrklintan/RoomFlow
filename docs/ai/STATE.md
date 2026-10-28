@@ -45,3 +45,4 @@ Diagnostic review recovery: prior Git-ownership-only BLOCKED; exact command-scop
 Reviewer continuation COMPLETE/idle, thread01a183bc-16cd-7171-94bf-7bf03213ab8b/local, cursor0ae42907-cb61-4b1b-957f-f5eaa9f354a6:2; no active worker. Final source review handoff/WP-001-review-diagnostic.md SHA7BDDD14C66309E7C233BE3FB20DD01EEE4407CCCDCD5DE2BDDF0B798FB1AC36A.
 
 Active reviewer-package-preuse receipt artifacts/ai/WP-001/reviewer-package-preuse/dispatch.json. Package manifestC8F16928,196files/81185945bytes; not runtime acceptance.
+Package review recovery: provider model-capacity stop; original preserved,ONE safe restart Sol medium; no model/source/native changes.
