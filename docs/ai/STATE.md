@@ -10,7 +10,7 @@ Published product head e4db9c2 has accepted source/package review and green mana
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
 Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
-Next: coder implements and pure-tests R4-1 distinct recovery gate; final independent round5 before any runtime authority.
+Next: independent FINAL round5 pre-use review of exact R4-1 gate/core/draft; runtime authority still held.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
 Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
@@ -31,5 +31,5 @@ Conductor session keeps current settings; worker model/effort explicit per dispa
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
 
-Active receipt: artifacts/ai/WP-001/coder/dispatch.json; correction handoff expected handoff/WP-001-coder.md.
+Active receipt: artifacts/ai/WP-001/reviewer/dispatch.json; final pre-use handoff expected handoff/WP-001-review.md.
 Michael: future worker launches visible (-WindowStyle Normal), WITHOUT -NoExit; auto-close on completion, keep logs; do not restart active worker.
