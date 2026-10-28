@@ -8,6 +8,7 @@ Do not rerun consumed native once-only cases to duplicate the coder. Inspect ori
 New runtime activation needs its own actual authority; source/static/CI review never supplies it.
 Reuse unchanged exact-source/scope evidence, verify complete new immutable packages when required.
 Never lower a frozen oracle or reinterpret an old failed result to make it pass.
+An exact CURRENT phase path overrides the generic filename; review the complete neutral deliverable, never coder narrative.
 Save handoff/WP-NNN-review.md <=40 lines at EVERY real stop: APPROVED / CHANGES_REQUIRED / BLOCKED,
 exact reviewed SHA/scope, DoD per item, concrete file:line findings and one consolidated correction list,
 own commands/exits/results, requested/runtime model+effort, remaining real gates and report/evidence references.

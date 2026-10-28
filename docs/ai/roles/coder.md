@@ -10,6 +10,7 @@ For file-only changes no product full build unless required by the assigned cont
 Native/audio execution requires the explicit reviewed bounded scope; unexpected native result stops, no retry/repair.
 No permission bypass or expanding the workspace beyond the assignment.
 Save handoff/WP-NNN-coder.md <=40 lines at EVERY real stop, including blockers/failures/permission/crash recovery.
+An exact CURRENT phase handoff path overrides this generic name. Do not add an acknowledgement-only turn after new-WP approval.
 Include exact SHA/dirty state, requested/runtime model+effort, changes, progress since last round,
 commands/exits/test scope, changed artifact pins, deviations, next need and original evidence references.
 Detailed logs stay linked in assigned ignored artifacts; no dumped logs, private audio/IDs/secrets or copied archives in Git.

@@ -35,7 +35,7 @@ server above when only the dashboard should be accessible. Neither mode uses fil
 ## Data contract (status.json schemaVersion 1)
 
 - `generatedAt`: UTC snapshot time. Browser separately displays last successful fetch.
-- `refreshSeconds`: 300; UI polling is five minutes, independent of the 15-minute conductor watchdog.
+- `refreshSeconds`: 300; UI polling and the conductor watchdog use five minutes.
 - `packages`: id, title, status, boundary, criteriaDone/Total, round/maxRounds, estimatedCost.
 - `jobs`: unique receipt-relative id, packageId, role, requested/actual model and effort,
   startedAt/finishedAt, durationSeconds, status, exitCode, processAlive, outcome,

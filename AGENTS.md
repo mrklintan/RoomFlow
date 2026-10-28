@@ -36,6 +36,10 @@ Do not automatically read all production/contracts/ADRs, old coordination STATE,
 Fresh independent reviewers must not read coder handoffs, chats or reasoning.
 Model/effort is explicit per assignment: only low/medium/high; high only for the largest/most complex work.
 Coder implements AND tests; reviewer verifies independently; conductor owns consolidated corrections/publication/merge.
+Conductor advances authorized work/tests autonomously in a directly verified ordinary non-elevated terminal.
+Only the exact CURRENT WP phase and reviewed dispatch authorize native work; a launcher is not execution authority.
+For new WPs, approved unchanged coder result goes directly to conductor gates; no acknowledgement-only coder turn.
+Monitor current receipts/CI every five minutes; no duplicate workers or repeated unaffected checks.
 No source/static/CI approval substitutes for native/runtime/hardware proof; consumed once-only scopes stay consumed.
 No secrets/music/raw LAN IDs/private archives in Git. Protect credentials with DPAPI.
 Audible tests require Michael ready for that exact test. No permission/sandbox/account/executor bypass.

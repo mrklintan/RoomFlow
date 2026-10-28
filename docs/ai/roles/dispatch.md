@@ -1,44 +1,46 @@
 # Dispatch through installed Codex CLI
-No model pre-test: waived by Michael. `codex exec --help` inspected 2026-10-28; no worker executed for migration.
-Primary executable is installed Codex; use Get-Command codex rather than hardcoding versioned installation path.
-CLI accepts --model, --config, --sandbox, --approve-for-me, --cd, --json, --output-last-message and stdin prompt.
-Explicit effort uses model_reasoning_effort config. Allow-list ONLY low, medium, high.
-Do not use --dangerously-bypass-approvals-and-sandbox, danger-full-access, --ignore-rules or alternate accounts.
-Keep workspace-write and automatic approval review. No --add-dir outside the approved checkout/artifact scope.
-If effective permissions would be broader than the WP, stop and report; do not silently widen them.
+Michael waived worker pre-tests. Inspect installed `codex exec --help` or metadata only when needed.
+Use Get-Command codex; do not hardcode a versioned installation path.
+One project conductor owns dispatch, corrections, publication and merge; max two independent WPs, default one.
+Explicit model and effort per task: low/medium/high only, high for substantial tasks with a recorded reason.
+Requested configuration and exposed runtime configuration are separate; unexposed runtime values stay unknown.
+No automatic worker restart/retest for visibility or metadata. No duplicate active worker.
 
-## Invocation pattern (not executed during setup)
-Prepare exact WP branch/worktree without overwriting changes; fresh coder context per WP.
-Run from the assigned checkout; max two independent doing packages, default one.
-```powershell
-$selectedModel = 'gpt-6.1-sol'
-$selectedEffort = 'medium'
-if ($selectedEffort -notin @('low','medium','high')) { throw 'Michael effort cap: high' }
-$promptText = 'Read docs/ai/STATE.md, docs/ai/roles/coder.md and docs/ai/work/WP-001.md; execute only the assigned scope. Save the handoff at every real stop.'
-# Use argument arrays and an explicit per-WP working directory; redirect logs to ignored artifacts/ai/WP-001/.
-$promptText | codex exec --cd $checkout --model $selectedModel -c "model_reasoning_effort=$selectedEffort" --approve-for-me --json --output-last-message $lastMessage -
-```
-This is a verified-help command pattern, not a tested successful dispatch or runtime-model proof.
-After approval conductor creates a bounded launcher that captures PID/exit/JSONL/final path and role configuration.
-Use --worktree only when an isolated checkout is needed; never have coder/reviewer mutate the same checkout.
-Reviewer gets a NEW `codex exec` invocation with reviewer.md/WP/exact branch+revision; no `resume`, `fork` or coder transcript.
-Corrections may resume the coder context only when scope/revision and five-round budget still match.
-Reviewer gets the complete neutral package/WP and own tests, never coder handoff/reasoning.
-Record requested model/effort immediately and observed runtime values only if exposed in session events.
-Polling: inspect saved process/last-message/handoff, not full JSONL every turn; 15-minute watchdog retained.
-No cross-chat sends are necessary for returns. A rejected prior chat message stays recorded as rejected.
-On worker crash/hang/missing handoff: one context-safe restart only; consumed native calls are never rerun.
-Native WP workers that cannot obtain required permissions stop with a handoff; no unsandboxed retry workaround.
-Conductor owns the launch and receives file handoffs; Michael need not transfer text between sessions.
+## Bounded launcher
+Run `docs/ai/roles/Run-Worker.ps1` with Role, WorkId, Checkout, Model, Effort and Phase.
+Checkout is exactly C:\Git\RoomFlow-Workflow; the last CURRENT phase override must name the exact role and phase.
+Earlier CURRENT headings are historical. Conductor updates the neutral CURRENT dispatch before a new role/phase.
+The launcher pins the work-file hash, records requested configuration/PID/log/exit/handoff, and reserves its receipt exclusively.
+It passes --sandbox workspace-write and --approve-for-me explicitly; effort is a quoted TOML string.
+Its only extra writable source roots are WP-000 Workflow-Audit, WP-002 RoomFlow-WP002, and the WP-001
+Diagnostic checkout for diagnostic/package-preuse phases. They must exist and the WP must authorize their use.
+The launcher is an AI dispatch tool, never independent product/native/test authority. No paths supplied by callers.
+ApprovedDeadlinePaths is retained only to reject consumed legacy replacement scopes; it never adds paths.
+Future scopes outside this mapping require a reviewed launcher change, not an improvised --add-dir.
+Do not use bypass flags, danger-full-access, --ignore-rules, alternate accounts or broader effective permissions.
+If actual effective permissions exceed the WP, stop and report. A tool refusal is evidence, never a bypass invitation.
 
-## Active bounded launcher
-Run roles/Run-Worker.ps1 with Role, WorkId, Checkout C:\Git\RoomFlow-Workflow, Model and Effort.
-It rejects effort above high, captures requested configuration/PID/exit/log/handoff, and never starts a product/native runner.
-This is the real WP dispatch, not a model pre-test. The first WP-001 reviewer uses gpt-6.1-sol / medium.
-Michael requested visible worker terminals on 2026-10-28. NEXT launches use Start-Process -WindowStyle Normal (no hidden window); worker stdout is shown and logged. Do not restart an active worker for visibility. Conductor reads receipt/handoff routinely.
+Use a visible ordinary PowerShell terminal: Start-Process -WindowStyle Normal, WITHOUT -NoExit; auto-close on finish.
+Preserve logs, receipt and handoff. Do not append exit to worker prompts or restart active workers for visibility.
+The launcher reads canonical STATE, role and WP; assigned source checkout is explicit. Runtime snapshots in an
+isolated governance candidate may lag live WP status. They are not current policy or product acceptance evidence.
+Reviewers get a NEW invocation, exact branch/revision/DoD and neutral original evidence; no resume/fork/coder transcript.
+Coders implement AND test. Corrections may reuse the coder only within the explicit scope and round budget.
+For NEW WPs: coder result -> independent review/corrections -> conductor verifies unchanged exact SHA, handoff,
+tests/current CI and applicable gates -> publication/merge. No acknowledgement-only coder turn after approval.
+Legacy immutable approvals, reports and consumed scopes remain unchanged.
 
-Michael 2026-10-28: future worker terminals remain visible but MUST omit -NoExit. Close automatically after launcher finishes; preserve file logs/receipt/handoff. Do not append exit to worker prompts. Completed older idle terminal windows can be closed safely.
+## Return and monitoring
+Exact phase handoff path overrides generic role naming. Handoffs must be nonempty and <=40 lines.
+A nonzero CLI exit remains failed even with a handoff; missing/invalid handoffs require conductor reconciliation.
+Fallback BLOCKED handoff never means worker acceptance. Inspect receipt as well as the handoff.
+Returns are files, never cross-chat sends. On crash/hang/missing handoff, at most one context-safe restart after
+conductor reconciliation; do not overwrite a receipt/handoff or renew a consumed native call.
+Poll current receipt/process/final/handoff and current CI every FIVE minutes; stay quiet when unchanged.
+Do not reread full JSONL or repeat unaffected checks routinely. No automatic sixth review round.
 
-Michael2026-10-28: when a NEW concrete approval/action is required from Michael, play one short local Windows system alert with System.Media.SystemSounds.Exclamation.Play(). Do not beep on every unchanged watchdog tick or retry repeatedly. Report only that playback was requested unless Michael confirms hearing it. This permission is only for approval notifications, never product/music/native audio qualification.
-
-Updated notification preference: Michael confirmed outputs/approval-alert.wav is audible. For each NEW approval request, use SoundPlayer.PlaySync() on C:\Users\Admin\Documents\Codex\2026-10-25\ap\outputs\approval-alert.wav exactly TWICE with250ms between. Use ordinary Windows context if sandbox playback is inaudible. No volume/device changes. Do not repeat on unchanged watchdog ticks; Windows Exclamation scheme was inaudible and is superseded.
+For each NEW concrete Michael approval/action, use the confirmed local approval-alert.wav with SoundPlayer.PlaySync()
+exactly TWICE, 250ms apart, no volume/device changes. The confirmed path is
+C:\Users\Admin\Documents\Codex\2026-10-25\ap\outputs\approval-alert.wav.
+Do not repeat while unchanged/pending. This supersedes Windows Exclamation; no playback during static workflow tests.
+Notification permission supplies no product/audio/native qualification or executor-refusal bypass.

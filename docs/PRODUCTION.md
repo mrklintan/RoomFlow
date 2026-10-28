@@ -4,7 +4,7 @@ Version 1.0, 2026-10-25. Produktägare: användaren. Konduktör: huvudchatten. I
 
 Kravrevision 1.1: användarens tillägg om live-justerbar individuell delay är bindande och ingår i P05D som egen PR.
 
-Arbetsordningsrevision 1.2, 2026-10-25: användarens direkta korrigering kräver lokal kodning → konduktör → lokal oberoende granskning/rättningsloop → kodbyggarens slutliga handoff efter källgodkännande → konduktörens GitHub-publicering → CI/etappgater → konduktörens merge. Kodbyggaren publicerar inte. Se [ADR 0004](decisions/0004-local-review-before-publication.md). Tekniska produktkrav och hårdvarugater ändras inte.
+Historical workflow revision 1.2, 2026-10-25: local coding → conductor → independent local review/corrections → post-approval coder handoff → conductor publication → CI/stage gates → conductor merge. See [ADR 0004](decisions/0004-local-review-before-publication.md). Section 10 and [ADR 0011](ai/adr/0011-project-workflow.md) supersede its acknowledgement-only coder turn for NEW WPs; immutable legacy approvals remain unchanged. Technical requirements and hardware gates remain binding.
 
 Discoveryrevision 1.3, 2026-10-25: ingen nätverksskanning när minimerad; högst 60 sekunder per skanningsomgång, ingen automatisk minimering eller återkommande scan. En gemensam diskret knapp stoppar pågående sökning eller startar en ny omgång. Se DISC-03/04 och [ADR 0005](decisions/0005-bounded-discovery-lifetime.md).
 
@@ -159,6 +159,10 @@ Do not reread all documents/logs or repeat unchanged checks. Exact source/scope 
 One branch/PR per coherent implementation work package; existing P03 PR4 remains the transition exception.
 Only conductor publishes/merges after independent approval, matching unchanged source/handoff, current CI and real applicable gates.
 New workflow removes redundant acknowledgement-only post-approval handoff turns, not verification or hardware gates.
+Michael's completion mandate permits autonomous necessary tests in a directly verified ordinary non-elevated terminal,
+within the exact CURRENT WP and reviewed native dispatch; consumed runs, unexpected-result stops and tool refusals remain binding.
+Five-minute monitoring stays quiet when unchanged. A new required human action uses the confirmed double WAV alert,
+250ms apart; notification permission is separate from particular audible-test readiness.
 Source changes invalidate affected approval. No force-push or feature directmain. No public release/distribution without Michael.
 Static/source/package/CI approval never establishes native/receiver/audio/routing/delay qualification.
 Consumed once-only execution authority never renews through a workflow/session/file rename; original budgets/oracles remain.

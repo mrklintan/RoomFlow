@@ -14,6 +14,10 @@ STATE.md <=60 lines, handoffs <=40 lines; detailed logs remain linked artifacts,
 Conductor can read a needed diff/reproduction when findings or ambiguity require it; no routine second full review.
 Conductor selects explicit model and effort per assignment; maximum high, no xhigh/max/ultra.
 Initial plan approval precedes the first new dispatch. Afterwards advance automatically within accepted scope.
+Michael's 2026-10-28 completion mandate includes necessary tests in a directly verified ordinary non-elevated terminal.
+Native work still needs exact CURRENT WP authority and reviewed bounded dispatch; no implicit retry after unexpected results.
+Monitor current worker receipts/CI every five minutes, quiet when unchanged; avoid duplicate workers/unaffected retests.
+For a new unsatisfied human-action boundary, confirmed local approval-alert.wav plays twice, 250ms apart, once per new request.
 No dispatch pre-test; inspect help/metadata only. CLI commands must retain workspace sandbox and automatic approval review.
 If an actual tool refuses an action, preserve result and report it; no changed account/tool/executor to bypass that refusal.
 File-based handoffs are the newly requested standard workflow, not a retry of a denied cross-chat message.
@@ -22,6 +26,9 @@ File-based handoffs are the newly requested standard workflow, not a retry of a 
 New workflow: coder result with exact source -> independent review/corrections -> conductor verifies unchanged approved SHA,
 handoff, tests/current CI and applicable gates -> PR/merge. No extra acknowledgement-only coder turn after approval.
 This intentionally replaces the old mandatory separate post-approval metadata handoff for NEW WPs.
+The continuation mandate's inherited handoff wording does not add acknowledgement-only turns to new WPs.
+Exact phase handoff paths override generic role names. Requested model/effort and exposed runtime values stay separate;
+unexposed runtime values are unknown. Never infer them from CLI arguments or metadata availability.
 In-flight PR4 retains its accepted source/history and all remaining actual P03 gates; no duplicate PR or premature merge.
 Future implementation WPs use one branch/PR each; verification-only subtasks stay within their parent unit.
 All product/privacy/audible/native once-only boundaries survive the orchestration change.
