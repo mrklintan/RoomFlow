@@ -1,0 +1,40 @@
+param(
+ [Parameter(Mandatory)][ValidateSet('coder','reviewer')][string]$Role,
+ [Parameter(Mandatory)][ValidatePattern('^WP-[0-9]{3}$')][string]$WorkId,
+ [Parameter(Mandatory)][string]$Checkout,
+ [Parameter(Mandatory)][ValidateSet('gpt-6.1-sol','gpt-6.1-terra','gpt-6-astra','gpt-6-luna')][string]$Model,
+ [Parameter(Mandatory)][ValidateSet('low','medium','high')][string]$Effort
+)
+$ErrorActionPreference='Stop'
+$root=[IO.Path]::GetFullPath($Checkout)
+if($root -ne 'C:\Git\RoomFlow-Workflow'){throw 'Unapproved workflow checkout'}
+$ai=Join-Path $root 'docs\ai'
+$work=Join-Path $ai ('work\'+$WorkId+'.md')
+if(-not(Test-Path -LiteralPath $work)){throw 'Missing work package'}
+$job=Join-Path $root ('artifacts\ai\'+$WorkId+'\'+$Role)
+[IO.Directory]::CreateDirectory($job)|Out-Null
+$receipt=Join-Path $job 'dispatch.json'
+if(Test-Path -LiteralPath $receipt){throw 'Existing worker dispatch: inspect its state before any restart'}
+$handoff=Join-Path $ai ('handoff\'+$WorkId+'-'+$Role+'.md')
+if(Test-Path -LiteralPath $handoff){throw 'Existing handoff must be reconciled, never silently overwritten on restart'}
+$state=[ordered]@{workId=$WorkId;role=$Role;requestedModel=$Model;requestedEffort=$Effort;runtimeModel=$null;runtimeEffort=$null;pid=$PID;startedUtc=[DateTime]::UtcNow.ToString('o');status='starting';exitCode=$null;handoff=$handoff;log=(Join-Path $job 'events.jsonl');lastMessage=(Join-Path $job 'last-message.txt')}
+function Save-Receipt { $state|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $receipt -Encoding UTF8 }
+Save-Receipt
+$promptText="You are the $Role for $WorkId. Read docs/ai/STATE.md first, then docs/ai/roles/$Role.md and docs/ai/work/$WorkId.md; execute only its CURRENT phase. Michael approved this file-based workflow, explicit per-task model/effort and reading its listed private local evidence; no pre-test. Do not read archive, old chats or coder narrative/handoff as a reviewer. Save your <=40-line own handoff at every real stop and return one completion line. Do not send cross-chat messages. Keep native/product/audio execution forbidden in this pre-use review phase. Requested model=$Model effort=$Effort; report actual runtime configuration only if exposed, otherwise unknown. Hard effort cap high."
+$promptText|Set-Content -LiteralPath (Join-Path $job 'prompt.txt') -Encoding UTF8
+$exe=(Get-Command codex -ErrorAction Stop).Source
+$arguments=@('exec','--cd',$root,'--model',$Model,'-c',('model_reasoning_effort="'+$Effort+'"'),'--sandbox','workspace-write','--approve-for-me','--json','--output-last-message',$state.lastMessage,'-')
+try {
+ $state.status='running';Save-Receipt
+ $promptText|& $exe @arguments 1> $state.log 2> (Join-Path $job 'stderr.log')
+ $state.exitCode=$LASTEXITCODE
+ $state.status=if(Test-Path -LiteralPath $handoff){'handoff_ready'}elseif($LASTEXITCODE -eq 0){'completed_missing_handoff'}else{'failed'}
+} catch {
+ $state.status='failed';$state.exitCode=-1
+ $_.Exception.Message|Set-Content -LiteralPath (Join-Path $job 'launcher-error.txt') -Encoding UTF8
+} finally {
+ $state['finishedUtc']=[DateTime]::UtcNow.ToString('o');Save-Receipt
+ if(-not(Test-Path -LiteralPath $handoff)){
+  @("# $WorkId - $Role handoff","Status: BLOCKED - launcher exit $($state.exitCode); worker produced no handoff.","Requested: $Model / $Effort. Runtime model/effort: unknown.","Execution log: $($state.log)","No runtime approval or automatic retry inferred. Conductor must inspect the exact failure.")|Set-Content -LiteralPath $handoff -Encoding UTF8
+ }
+}

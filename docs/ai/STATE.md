@@ -1,0 +1,34 @@
+# RoomFlow current state
+Updated: 2026-10-28. Owner: project conductor; human: Michael.
+Workflow: ACTIVE; Michael explicitly approved the plan on 2026-10-28.
+Read this file first, then only the assigned work file and relevant role instructions.
+Product source: clean e4db9c28ebffa933b62b3a6732ef69a2a64fdde0; workflow branch work/wp-000-ai-workflow has governance edits.
+Workflow checkout: C:\Git\RoomFlow-Workflow; frozen product: C:\Git\RoomFlow; legacy review: C:\Git\RoomFlow-Review.
+P00/P01/P02 merged; main: 88b98447b8602ced6c9e280d26689d3d3af1de0a.
+P03 incomplete; existing draft PR4 / stage/p03-homepod-stereo remains open.
+Published product head e4db9c2 has accepted source/package review and green managed CI.
+Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
+No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
+Deadline R02 correction completed locally outside product source; independent review pending.
+Next: WP-001 cohesive Deadline correction verification and bounded runtime result.
+After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
+Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
+Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
+Models: roles/models.md; HARD effort cap high, reserved for largest/most complex work.
+Normal work medium; mechanical work low; no xhigh/max/ultra or automatic model escalation beyond high.
+One project conductor; fresh coder/reviewer per WP, no coder context passed to reviewer.
+One WP branch/PR; preserve existing PR4 as legacy transition exception, never duplicate it.
+WP-001: fresh reviewer Sol/medium dispatch prepared; current phase R02 pre-use review only, no native execution.
+Old role chats idle: coder 01a17e2e-9937-7560-be4f-8f7b1ab76694; reviewer 01a17e2f-1fef-7c12-8de0-f5a2e5e38644.
+Their last reports are preserved; do not restart old assignments alongside new workers.
+Native once-only scopes remain consumed; no retries inferred from a new workflow/session.
+Runtime limits, private evidence and exact native prerequisites: roles/safety.md and assigned WP.
+Music/raw LAN IDs/secrets stay local; never add them or original private archives to Git.
+All role returns use handoff files; conductor reads them directly, no cross-chat send permission dependency.
+15-minute watchdog checks status and handoff freshness; no duplicate dispatch to active workers.
+Credit observation 2026-10-28: 123.75402 account-wide credits, weekly window fully used; not a WP estimate.
+Conductor session keeps current settings; worker model/effort explicit per dispatch, no pre-test.
+Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
+Never read archive/ without Michael's explicit instruction.
+
+Worker receipt: artifacts/ai/WP-001/reviewer/dispatch.json; handoff: handoff/WP-001-review.md.

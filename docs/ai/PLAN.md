@@ -1,0 +1,37 @@
+# RoomFlow delivery plan
+Status vocabulary: todo / doing / review / done. A WP is one coherent deliverable; DoD is its checkable acceptance list.
+Workflow activated by Michael's plan OK on 2026-10-28; WP-001 starts with an independent review of completed R02.
+
+| WP | Deliverable | Status | Completion boundary |
+|---|---|---|---|
+| WP-000 | Adopt concise repository workflow and preserve transition evidence | review | Active locally; governance changes still require review before publication |
+| WP-001 | Finish current blocked Deadline verification, including R02 consumer fix and actual evidence | review | independent full-scope verdict; consumed Cancellation never rerun |
+| WP-002 | Complete retained two-role/descendant and instrumented parent-death prerequisite | todo | implementation, adverse tests, independent review and bounded actual qualification |
+| WP-003 | Offline MF qualification and minimal real system-audio/HomePod stereo feasibility | todo | applicable prerequisites + actual codec proof + user-ready audible L/R/clean-stop proof |
+| WP-004 | Complete P03 production stereo acceptance | todo | encrypted existing L/R pair, DPAPI, 10-minute audio, repeated Start/Stop |
+| WP-005 | P04 silent laptop and reliable routing recovery | todo | actual normal/failure/crash restoration evidence |
+| WP-006 | P05 multiroom and independent/master volume | todo | real multi-receiver/session/sync/volume evidence |
+| WP-007 | P05D live receiver delay | todo | 0..1000ms/5ms changes both directions without pause/FLUSH/new session |
+| WP-008 | P06 English UI, tray and discovery lifecycle | todo | minimize pauses discovery only; close exits; max60s scans |
+| WP-009 | P07 robustness and P08 portable acceptance | todo | two-hour/fault/privacy checks and self-contained package |
+
+P00/P01/P02 are historical completed milestones; never reopen them just to migrate documentation.
+WP-001 is a bounded inherited verification unit, not a separate PR for a one-line typo.
+Existing P03 PR4 stays draft until its real stage gates pass; no merge merely to close a WP.
+New implementation WPs get one branch/PR each; a WP may contribute to P03 without claiming P03 complete.
+After adoption, conductor resolves this staging split in the WP before any source edits.
+WIP limit 2 independent doing packages, default 1; no overlapping source ownership.
+Use one implementation/test assignment, one independent package review, one consolidated correction list.
+Avoid separate planning/parser/preparation/review tasks for every function or script edit.
+Native execution still follows reviewed package/preflight, fresh bounded dispatch and actual-result review.
+Rounds: visible progress required; at most one round without progress, hard stop at five rounds per WP.
+Escalation: raise model/effort within high cap, then split scope, then ask Michael; never launch an automatic sixth round.
+New WPs start after predecessor gates without asking Michael to say next; exceptions are expensive irreversible choices and explicit human boundaries.
+After done: compress to one line, archive only WP/handoffs, preserve immutable raw evidence in place.
+Every five completed WPs: cost/context/duplicate-test/dead-code review; no fabricated per-WP credit accounting.
+
+## Dispatch log
+date | WP | role | model | effort | round | outcome
+2026-10-28 | WP-000 | conductor | current session unchanged | current session unchanged | 1 | migration prepared; awaiting plan OK; no worker dispatch
+
+2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | 3 | dispatch pending; pre-use R02 review only

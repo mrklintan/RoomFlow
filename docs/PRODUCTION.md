@@ -146,30 +146,23 @@ Appnivå: Idle → Discovering/Ready → Preparing → Streaming → Stopping �
 
 Dubbelklick på Start ska inte skapa parallella sessioner. Stopp under parning eller anslutning ska avbryta allt. Om en mottagare försvinner fortsätter andra aktiva mottagare där säkert möjligt, den förlorade markeras och återansluts inte. Om alla försvinner stoppas routningen. En kraschad hjälpprocess ska inte lämna kvar tysta lokala högtalare utan återhämtningsväg.
 
-## 10. Beständig projektkunskap och arbetssätt
+## 10. Current project workflow
 
-Sanningskällornas ordning är: senaste uttryckliga användarinstruktion, sparad kravbas/ADR, aktuell kod+GitHub-status, verifierad evidens, handoff, chattreferat. Motstridigheter ska framgå och rättas i fil innan arbetet fortsätter på fel grund.
+Michael approved the repository work-package workflow on 2026-10-28. Read `docs/ai/STATE.md` first.
+`docs/ai/PLAN.md`, `DESIGN.md`, assigned work files and ADR0011 are current; archived coordination is historical.
+One conductor owns progression and files; coders implement/test, fresh reviewers verify independently without coder reasoning.
+Short file handoffs replace cross-chat messages. Work-package/model/effort choices are explicit, maximum high.
+Do not reread all documents/logs or repeat unchanged checks. Exact source/scope evidence reuse is mandatory where valid.
 
-Varje etapp har ett ID, kontrakt, ägare, indata, utdata, verifiering och stoppvillkor. Kodbyggaren arbetar helt lokalt och skriver arbetsnotiser med branch, full SHA, ändringar, kommandon/resultat, faktiskt provad funktion och kvarstående arbete. Konduktören lämnar detta till granskaren, som verifierar exakt lokal commit i separat checkout. Kodbyggaren skriver slutlig publiceringshandoff först när konduktören återgett granskarens faktiska källgodkännande; den refererar rapporten och samma fulla SHA utan kodändring. PR kan därför ännu saknas vid denna handoff.
+## 11. PR/CI and acceptance
 
-Samordningsfiler lagras i `C:\Git\RoomFlow-Coordination`: `STATE.json`, `journal.md`, `MERGES.md`, `handoffs/`, `reviews/`, `evidence/`, `messages/`. Båda chattarnas ID:n och roller sparas där. En ny session ska kunna återuppta från dessa filer utan att läsa hela tidigare konversationen. Relevanta avslutade handoff-sammanfattningar tas in i nästa PR under `docs/handoffs/`; hemligheter och råa LAN-data stannar lokalt.
-
-Granskning sker mot en bestämd full lokal head-SHA före GitHub-publicering. Konduktören skickar konkreta fynd tillbaka till kodbyggaren och nya lokala commits till granskaren tills källan godkänts. Kodbyggaren och granskaren lämnar resultat till konduktören samt sparar filer; alla frågor till användaren går enbart via konduktören. Arbetsnotiser sparas under loopen, slutlig publiceringshandoff först efter godkännande. Historiska handoffs/avslag bevaras, men deras äldre kodar-pushroll gäller inte efter revision 1.2.
-
-## 11. PR/CI och merge
-
-Repo: `mrklintan/RoomFlow`, privat initialt eftersom publiceringslicens inte valts. QuickPlay används enbart för att identifiera personligt konto och påverkas inte. Lokal huvudcheckout: `C:\Git\RoomFlow`. Granskningscheckout: `C:\Git\RoomFlow-Review`.
-
-P00 etablerade dokument, kontrakt och styrning med en minimal seed-commit på `main` som historiskt bootstrapundantag. Varje efterföljande etapp får egen lokal branch och, efter källgodkännande samt slutlig handoff, en PR som konduktören skapar. Endast konduktören får pusha, skapa/uppdatera PR och merga. Standard är squash merge med borttagen fjärrbranch efter godkänd merge, om inga beroenden hindrar. Konduktören verifierar merge-SHA och uppdaterar ledgern.
-
-P01 etablerar CI på Windows: SDK-val, restore, Release build, kravtester och self-contained publish. Releaseartefakter innehåller verifierbara checksummor och beroendeförteckning. CI har minsta behörighet; PR-jobb använder inte produktionshemligheter. Lås relevanta paketreferenser och CI-actionversioner. Signering av distributerad binär är en separat tillgänglighetsfråga; osignerat bygge ska tydligt anges och får inte markeras som signerat.
-
-Lokal källgranskning använder `APPROVED_FOR_PUBLICATION`, `CHANGES_REQUIRED` eller `BLOCKED` och full SHA. `APPROVED_FOR_PUBLICATION` gäller källans lokala granskning inför överföring till det privata repot, inte merge, slutlig etappacceptans eller publik release. CI och verkliga hårdvarugater kan då vara uttryckligen väntande; de får inte markeras godkända. Efter detta godkännande skriver kodbyggaren sin slutliga handoff utanför kodbranchen, med referens till granskningsrapporten och exakt samma SHA. Konduktören verifierar båda före push/PR.
-
-CI körs efter denna publicering och är en ytterligare kontroll. Merge kräver slutlig oberoende rapport `APPROVED` för samma aktuella head, gröna relevanta CI-kontroller och uppfyllda etappgater. Om CI eller senare verifiering kräver källändring återgår arbetet till lokal kodning → konduktör → omgranskning → nytt källgodkännande → ny slutlig handoff innan konduktören publicerar den nya headen. Även dokumentation och genererad beroendelåsning omfattas. Slutlig review/handoff får inte själv ändra källcommitten.
-
-Hårdvarutester som tillhör senare etapp kan stå som kommande; hårdvarubevis som hör till aktuell gate får inte ersättas av mocks. Avgränsade delimplementationer får mergas med uttryckligt dokumenterade begränsningar endast när etappkontraktet redan tillåter det, utan att slutproduktens status ändras. Källgodkännande sänker inga stereo-, multiroom-, live-delay-, routing- eller slutacceptanskrav.
-
+One branch/PR per coherent implementation work package; existing P03 PR4 remains the transition exception.
+Only conductor publishes/merges after independent approval, matching unchanged source/handoff, current CI and real applicable gates.
+New workflow removes redundant acknowledgement-only post-approval handoff turns, not verification or hardware gates.
+Source changes invalidate affected approval. No force-push or feature directmain. No public release/distribution without Michael.
+Static/source/package/CI approval never establishes native/receiver/audio/routing/delay qualification.
+Consumed once-only execution authority never renews through a workflow/session/file rename; original budgets/oracles remain.
+Particular audible-test readiness remains required. Full product requirements and section12 acceptance remain binding.
 ## 12. Kvalitet och verifiering
 
 Kravmatris: `docs/contracts/REQUIREMENTS.md`. Etapper: `docs/contracts/STAGES.md`. Hårdvaruprotokoll: `docs/testing/HARDWARE.md`. Varje test har krav-ID och evidensklass: automatiskt, protokoll/integration, maskinellt hårdvaruprov eller användarens lyssningsprov.
