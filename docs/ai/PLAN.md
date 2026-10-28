@@ -40,3 +40,4 @@ date | WP | role | model | effort | round | outcome
 2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | 3 | Michael approved exact paths and ONE replacement; initial denied attempt preserved; unchanged runner
 2026-10-28 | WP-001 | conductor | unchanged | unchanged | 3 | replacement STOP before native; turn_context confirms BOTH writable roots, Sol medium and network false; backend logged policy_denied. Leaf Deadline absent. Root cause not proven; no retry or worker active.
 2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | 4 | independently review pre-native recovery proposal; preserve elevated human STOP control, no runtime/retry
+2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | 4 | R4-1 consolidated correction dispatched: distinct one-use recovery gate and pure tests only; no runtime
