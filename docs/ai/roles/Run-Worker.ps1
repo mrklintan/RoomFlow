@@ -5,7 +5,7 @@ param(
  [Parameter(Mandatory)][ValidateSet('gpt-6.1-sol','gpt-6.1-terra','gpt-6-astra','gpt-6-luna')][string]$Model,
  [Parameter(Mandatory)][ValidateSet('low','medium','high')][string]$Effort,
  [switch]$ApprovedDeadlinePaths,
- [ValidateSet('actual-result','diagnostic','package-preuse')][string]$Phase
+ [ValidateSet('actual-result','diagnostic','package-preuse','diagnostic-consumer')][string]$Phase
 )
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath($Checkout)

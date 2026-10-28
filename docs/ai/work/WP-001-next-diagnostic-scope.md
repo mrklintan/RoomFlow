@@ -1,5 +1,5 @@
 # Proposed next scope: one new diagnostic observation on approved718351f
-Status: PREPARED ONLY; not execution authority. Michael's completed extra source cycle and original consumed trials do not renew automatically.
+Status: APPROVED by Michael2026-10-28: prepare ONE held consumer, independent review, then ONE diagnostic observation after exact final dispatch; old trials never renewed.
 Source718351f98cacf6c078f7787b1a18483ea369e049: independent source and package pre-use approvals complete; both current CI runs SUCCESS.
 ManifestC8F16928563C6F7E59AA892649DA7886405914870868137632CBF864F107856C; exeF7AC52FCF50EE86F8F677134DD61FE3FC1C0D9CB11E664B65E2216F01BBAA908.
 Goal: determine originating observer failure with new safe diagnostics; original unknown cause cannot be recovered retrospectively.
@@ -16,4 +16,4 @@ Process/Job operations limited to owned test identities; direct same-process ord
 No audio/MF/LAN/productUI/network session, elevation/account/sandbox workaround, unrelated PID actions, public release or P03 merge.
 Concrete consumer script/full hash, exact unique paths, final review hash, context and one-use authority must exist before execution.
 Model for preparation and fresh independent review: Sol medium, hard cap high. No test/model pre-test; focused pure controls only before actual scope.
-This proposal asks for one explicitly bounded next stage; it supplies no current permission to run native code.
+Michael approved this next stage. CURRENT preparation/review phases still forbid native execution; exact later final dispatch is mandatory.
