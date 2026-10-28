@@ -39,3 +39,5 @@ Final recovery authority: artifacts/ai/WP-001/conductor/Recovery.Authorization.F
 Actual-result reviewer: single context-safe restart after usage-stop; original failure preserved; no native retry. No second automatic restart.
 
 Diagnostic source: C:\Git\RoomFlow-Diagnostic branch work/wp-001-observer-diagnostics; explicit exception only, not a round-budget reset.
+
+Diagnostic review recovery: prior Git-ownership-only BLOCKED; exact command-scoped read-only trust authorized and verified. Single continuation, no new code cycle.
