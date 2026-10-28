@@ -10,7 +10,7 @@ Published product head e4db9c2 has accepted source/package review and green mana
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
 Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
-Next: fresh independent review of diagnostic source718351f98cacf6c078f7787b1a18483ea369e049; measurable gains still need independent verification.
+Next: approved extra diagnostic cycle COMPLETE; report measured gain. New package/consumer pre-use scope precedes any future native authority.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
 Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
@@ -31,7 +31,7 @@ Conductor session keeps current settings; worker model/effort explicit per dispa
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
 
-Actual result REJECTED; origin UNKNOWN. Active reviewer-diagnostic receipt; one approved extra source cycle, no native retry.
+Diagnostic source718351f98cacf6c078f7787b1a18483ea369e049 APPROVED;31 own controls+25 focused tests. Actual Deadline still REJECTED,origin UNKNOWN.
 Michael: future worker launches visible (-WindowStyle Normal), WITHOUT -NoExit; auto-close on completion, keep logs; do not restart active worker.
 
 Final recovery authority: artifacts/ai/WP-001/conductor/Recovery.Authorization.FINAL.json SHA256=5670F76F15123B8E4B3706052CBCD50A0AD169400EF14B55560EB9092ED3E36C; not executed by conductor.
@@ -42,4 +42,4 @@ Diagnostic source: C:\Git\RoomFlow-Diagnostic branch work/wp-001-observer-diagno
 
 Diagnostic review recovery: prior Git-ownership-only BLOCKED; exact command-scoped read-only trust authorized and verified. Single continuation, no new code cycle.
 
-ACTIVE same reviewer thread01a183bc-16cd-7171-94bf-7bf03213ab8b/local, cursor0ae42907-cb61-4b1b-957f-f5eaa9f354a6:1; continuation receipt artifacts/ai/WP-001/reviewer-diagnostic-continuation/dispatch.json. Poll this thread before interpreting old CLI receipt or BLOCKED handoff. Local package-free restore avoids private NuGet config; no source/native retry.
+Reviewer continuation COMPLETE/idle, thread01a183bc-16cd-7171-94bf-7bf03213ab8b/local, cursor0ae42907-cb61-4b1b-957f-f5eaa9f354a6:2; no active worker. Final source review handoff/WP-001-review-diagnostic.md SHA7BDDD14C66309E7C233BE3FB20DD01EEE4407CCCDCD5DE2BDDF0B798FB1AC36A.
