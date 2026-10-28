@@ -47,9 +47,12 @@ server above when only the dashboard should be accessible. Neither mode uses fil
 - `scope`: coverage limitations, always displayed. P00/P01/P02 are separate historical milestones.
 
 Sources: PLAN.md package table; assigned WP checkbox/round metadata; ignored
-artifacts/ai/**/dispatch.json, adjacent events.jsonl and last-message.txt.
+artifacts/ai/**/dispatch.json, adjacent events.jsonl and the exact receipt-bound phase handoff.
 No coder reasoning or transcript text is sent to the browser. Only typed, whitelisted
-job facts and a recognized final verdict are exported. Job status/CLI exit is not acceptance.
+job facts and a recognized Status verdict are exported. The handoff must match the receipt
+work/role/phase path, contain one recognized Status line within 40 lines, and have been
+modified between the successful receipt start and finish. Missing, stale, malformed or
+unverified reports remain unknown; completion-line messages never supply a verdict. Job status/CLI exit is not acceptance.
 Round metadata is extracted from assigned WP text and may be unknown; five rounds is the current limit.
 Checkbox progress counts only explicitly recorded checkmarks; no tests are rerun to measure it.
 Historical jobs without receipts and conductor consumption are not included in totals.
@@ -65,6 +68,8 @@ The cached count is a SUBSET of input: ordinary input = input - cached. Output i
 reasoning; reasoning is never added again. Estimates fall back to requested model only
 when runtime model is unknown and are labelled as such. Unpriced jobs make the total
 unknown; the known subtotal is labelled incomplete. No-job cost is unknown.
+Rates, budget and computed costs must be finite and nonnegative; invalid values stay
+unknown. Strict JSON serialization finishes before the last valid snapshot is replaced.
 80% and 100% thresholds require a complete estimated total and a configured budget.
 Actual Codex credits remain unknown without a fresh authoritative measurement.
 

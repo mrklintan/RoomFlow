@@ -3,6 +3,7 @@ import argparse
 import ctypes
 import datetime as dt
 import functools
+import math
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,8 @@ def read_json(path):
 
 def stamp(value):
     try:
-        return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo is not None else None
     except (ValueError, AttributeError):
         return None
 
@@ -55,6 +57,8 @@ def usage(log):
                 event = json.loads(line)
             except ValueError:
                 continue
+            if not isinstance(event, dict):
+                continue
             if event.get("type") != "turn.completed" or not isinstance(event.get("usage"), dict):
                 continue
             entry = event["usage"]
@@ -62,8 +66,10 @@ def usage(log):
                 totals = {key: 0 for key in ("input_tokens", "cached_input_tokens", "output_tokens")}
             for key in totals:
                 value = entry.get(key)
-                if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                if isinstance(value, int) and not isinstance(value, bool) and finite_nonnegative(value):
                     totals[key] += value
+                    if not finite_nonnegative(totals[key]):
+                        return None
                 else:
                     totals[key] = None
             if any(v is None for v in totals.values()):
@@ -71,33 +77,88 @@ def usage(log):
     return totals
 
 
+def finite_nonnegative(value):
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def finite_sum(values):
+    if not values or any(v is None for v in values):
+        return None
+    total = sum(values)
+    return total if finite_nonnegative(total) else None
+
+
 def estimate(tokens, model, config):
-    rate = config.get("pricing", {}).get(model)
-    if tokens is None or not isinstance(rate, dict) or not config.get("priceDate"):
+    pricing = config.get("pricing")
+    rate = pricing.get(model) if isinstance(pricing, dict) and isinstance(model, str) else None
+    if not isinstance(tokens, dict) or not isinstance(rate, dict) or not config.get("priceDate"):
         return None
     keys = ("inputPerMillion", "cachedInputPerMillion", "outputPerMillion")
-    if any(not isinstance(rate.get(k), (int, float)) or isinstance(rate[k], bool) or rate[k] < 0 for k in keys):
+    token_keys = ("input_tokens", "cached_input_tokens", "output_tokens")
+    if any(not finite_nonnegative(rate.get(k)) for k in keys):
+        return None
+    if any(not isinstance(tokens.get(k), int) or isinstance(tokens[k], bool) or not finite_nonnegative(tokens[k]) for k in token_keys):
         return None
     if tokens["cached_input_tokens"] > tokens["input_tokens"]:
         return None
-    return ((tokens["input_tokens"] - tokens["cached_input_tokens"]) * rate[keys[0]]
-            + tokens["cached_input_tokens"] * rate[keys[1]]
-            + tokens["output_tokens"] * rate[keys[2]]) / 1_000_000
-
-
-def outcome(folder):
-    final = folder / "last-message.txt"
-    if not final.exists():
+    try:
+        cost = ((tokens["input_tokens"] - tokens["cached_input_tokens"]) * rate[keys[0]]
+                + tokens["cached_input_tokens"] * rate[keys[1]]
+                + tokens["output_tokens"] * rate[keys[2]]) / 1_000_000
+        return cost if finite_nonnegative(cost) else None
+    except OverflowError:
         return None
-    message = final.read_text(encoding="utf-8-sig", errors="replace")
-    match = re.search(r"\b(CHANGES_REQUIRED|APPROVED_FOR_PREUSE_RECOVERY_GATE|APPROVED_FOR_PREUSE|APPROVED_RECOVERY_PLAN_ONLY|BLOCKED|STOPPED|STOP)\b", message)
-    return match.group(1) if match else None
+
+
+VERDICTS = frozenset((
+    "CHANGES_REQUIRED", "BLOCKED", "STOPPED", "STOP",
+    "APPROVED_FOR_PREUSE_RECOVERY_GATE", "APPROVED_FOR_PREUSE", "APPROVED_RECOVERY_PLAN_ONLY",
+    "APPROVED_DIAGNOSTIC_SOURCE", "APPROVED_PACKAGE_PREUSE", "APPROVED_WORKFLOW_SOURCE",
+    "APPROVED_WORKFLOW_PUBLICATION_SCOPE", "APPROVED_DIAGNOSTIC_CONSUMER_PREUSE",
+    "APPROVED_OBSERVED_SCOPE_ONLY", "APPROVED_ROOTGATE_BUNDLE_PREUSE",
+    "APPROVED_SOURCE_AND_PACKAGE_PREUSE",
+))
+
+
+def outcome(ai, receipt):
+    """Only a bounded report created during this exact receipt can supply a verdict."""
+    work, role, phase = (receipt.get(k) for k in ("workId", "role", "phase"))
+    if (receipt.get("status") != "handoff_ready" or receipt.get("exitCode") != 0
+            or not isinstance(work, str) or not re.fullmatch(r"WP-\d{3}", work)
+            or role not in ("coder", "reviewer") or not isinstance(phase, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]*", phase)):
+        return None
+    suffix = "review" if role == "reviewer" else "coder"
+    expected = ai / "handoff" / f"{work}-{suffix}-{phase}.md"
+    try:
+        bound = receipt.get("handoff")
+        if expected.is_symlink() or not isinstance(bound, str) or Path(bound).resolve() != expected.resolve():
+            return None
+        start, end = stamp(receipt.get("startedUtc")), stamp(receipt.get("finishedUtc"))
+        modified = dt.datetime.fromtimestamp(expected.stat().st_mtime, UTC)
+        if not start or not end or not start <= modified <= end or expected.stat().st_size > 65536:
+            return None
+        lines = expected.read_text(encoding="utf-8-sig").splitlines()
+        if not 1 <= len(lines) <= 40:
+            return None
+        statuses = [re.fullmatch(r"Status: ([A-Z][A-Z_]*)(?:[ \t]+-.*)?", line) for line in lines if line.startswith("Status:")]
+        if len(statuses) != 1 or statuses[0] is None:
+            return None
+        verdict = statuses[0].group(1)
+        return verdict if verdict in VERDICTS else None
+    except (OSError, ValueError, TypeError, UnicodeError):
+        return None
 
 
 def export_status(ai):
     now = dt.datetime.now(UTC)
     repo = ai.parent.parent
     config = read_json(ai / "dashboard" / "config.json")
+    if not isinstance(config, dict):
+        raise ValueError("Dashboard config must be an object")
     plan = (ai / "PLAN.md").read_text(encoding="utf-8-sig")
     state = (ai / "STATE.md").read_text(encoding="utf-8-sig")
     packages = []
@@ -121,6 +182,9 @@ def export_status(ai):
         except (ValueError, OSError):
             warnings.append("One worker receipt could not be read; totals may be incomplete.")
             continue
+        if not isinstance(item, dict):
+            warnings.append("One worker receipt has an invalid shape; totals may be incomplete.")
+            continue
         start, end = stamp(item.get("startedUtc")), stamp(item.get("finishedUtc"))
         tokens = usage(path.parent / "events.jsonl")
         actual = item.get("runtimeModel")
@@ -132,7 +196,7 @@ def export_status(ai):
                      "startedAt": item.get("startedUtc"), "finishedAt": item.get("finishedUtc"),
                      "durationSeconds": max(0, ((end or now) - start).total_seconds()) if start else None,
                      "status": item.get("status", "unknown"), "exitCode": item.get("exitCode"),
-                     "outcome": outcome(path.parent),
+                     "outcome": outcome(ai, item),
                      "processAlive": process_alive(item.get("pid")) if not end else False,
                      "tokens": tokens, "estimatedCost": cost,
                      "costBasis": "observed model" if actual else "requested model; runtime unconfirmed"})
@@ -154,14 +218,14 @@ def export_status(ai):
             alerts.append({"level": "warning", "text": "The active package is at its final permitted review round."})
     for package in packages:
         values = [j["estimatedCost"] for j in jobs if j["packageId"] == package["id"]]
-        package["estimatedCost"] = sum(values) if values and all(v is not None for v in values) else None
+        package["estimatedCost"] = finite_sum(values)
     costs = [j["estimatedCost"] for j in jobs]
-    known_sum = sum(c for c in costs if c is not None)
+    known_sum = finite_sum([c for c in costs if c is not None]) if any(c is not None for c in costs) else 0
     return {"schemaVersion": 1, "generatedAt": now.isoformat(), "refreshSeconds": 300,
             "project": "RoomFlow", "packages": packages, "jobs": jobs, "currentJob": current,
             "alerts": alerts, "milestones": [{"id": p, "status": "done"} for p in ("P00", "P01", "P02")],
-            "budget": {"amount": config.get("budgetAmount"), "currency": config.get("currency", "USD"),
-                       "estimatedCost": sum(costs) if costs and all(c is not None for c in costs) else None,
+            "budget": {"amount": config.get("budgetAmount") if finite_nonnegative(config.get("budgetAmount")) else None, "currency": config.get("currency", "USD"),
+                       "estimatedCost": finite_sum(costs),
                        "knownSubtotal": known_sum, "pricedJobs": sum(c is not None for c in costs), "jobs": len(jobs),
                        "priceDate": config.get("priceDate"), "creditsRemaining": None},
             "scope": "Only saved receipts in this workflow; historical unrecorded jobs and conductor usage are excluded."}
@@ -171,14 +235,19 @@ def publish(ai):
     data = export_status(ai)
     target = ai / "status.json"
     temporary = ai / ".status.json.tmp"
-    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    serialized = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    temporary.write_text(serialized, encoding="utf-8")
     os.replace(temporary, target)
     return data
 
 
 class Handler(SimpleHTTPRequestHandler):
-    def do_GET(self):
+    def allowed_read(self):
         request = urlsplit(self.path).path
+        if request not in ("/status.json", "/dashboard", "/dashboard/", "/dashboard/index.html",
+                           "/dashboard/app.js", "/dashboard/style.css"):
+            self.send_error(404)
+            return False
         if request == "/status.json":
             try:
                 with LOCK:
@@ -186,12 +255,16 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as error:
                 self.log_error("status refresh failed: %s", error)
                 self.send_error(503, "Status is temporarily unavailable")
-                return
-        if not (request == "/status.json" or request in ("/dashboard", "/dashboard/", "/dashboard/index.html",
-                                                       "/dashboard/app.js", "/dashboard/style.css")):
-            self.send_error(404)
-            return
-        super().do_GET()
+                return False
+        return True
+
+    def do_GET(self):
+        if self.allowed_read():
+            super().do_GET()
+
+    def do_HEAD(self):
+        if self.allowed_read():
+            super().do_HEAD()
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")

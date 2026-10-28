@@ -36,5 +36,23 @@ async function run(response, saved){
   assert.match(dom.get('alerts').children[0].textContent,/not valid JSON/);
   dom=await run({ok:true,json:async()=>({schemaVersion:99})});
   assert.match(dom.get('alerts').children[0].textContent,/unsupported/);
+  const unknown=structuredClone(base);
+  unknown.budget={amount:null,estimatedCost:null,knownSubtotal:null,creditsRemaining:null};
+  unknown.jobs=[{id:'fixture',status:'handoff_ready',outcome:'APPROVED_WORKFLOW_SOURCE',
+    actualModel:null,actualEffort:null,tokens:null,estimatedCost:null}];
+  dom=await run({ok:true,json:async()=>unknown});
+  assert.equal(dom.get('cost').textContent,'Unknown');
+  assert.match(dom.get('jobs').children[0].children[2].textContent,/unknown/);
+  assert.equal(dom.get('jobs').children[0].children[6].textContent,'APPROVED_WORKFLOW_SOURCE');
+  unknown.jobs[0].outcome=null;
+  dom=await run({ok:true,json:async()=>unknown});
+  assert.equal(dom.get('jobs').children[0].children[6].textContent,'handoff_ready');
+  assert.match(dom.get('jobs').children[0].children[6].children[0].textContent,/not a review verdict/);
+  for(const value of [NaN,Infinity,-Infinity]){
+    unknown.budget.amount=value;unknown.budget.estimatedCost=value;
+    dom=await run({ok:true,json:async()=>unknown});
+    assert.equal(dom.get('cost').textContent,'Unknown');
+    assert.equal(dom.get('budget').textContent,'Budget not configured');
+  }
   console.log('UI controls PASS: progress, 80/100% budget, inert text, missing/malformed/schema rejection, retained data.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
