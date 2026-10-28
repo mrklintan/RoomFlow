@@ -9,7 +9,7 @@ P03 incomplete; existing draft PR4 / stage/p03-homepod-stereo remains open.
 Published product head e4db9c2 has accepted source/package review and green managed CI.
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
-Deadline R02 correction completed locally outside product source; independent review pending.
+Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
 Next: WP-001 cohesive Deadline correction verification and bounded runtime result.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
@@ -18,7 +18,7 @@ Models: roles/models.md; HARD effort cap high, reserved for largest/most complex
 Normal work medium; mechanical work low; no xhigh/max/ultra or automatic model escalation beyond high.
 One project conductor; fresh coder/reviewer per WP, no coder context passed to reviewer.
 One WP branch/PR; preserve existing PR4 as legacy transition exception, never duplicate it.
-WP-001: fresh reviewer Sol/medium dispatched; launcher PID 20672; current phase R02 pre-use review only, no native execution.
+WP-001: coder Sol/medium assigned one actual Deadline; fresh exact dispatch saved, no audio/network.
 Old role chats idle: coder 01a17e2e-9937-7560-be4f-8f7b1ab76694; reviewer 01a17e2f-1fef-7c12-8de0-f5a2e5e38644.
 Their last reports are preserved; do not restart old assignments alongside new workers.
 Native once-only scopes remain consumed; no retries inferred from a new workflow/session.
@@ -31,4 +31,4 @@ Conductor session keeps current settings; worker model/effort explicit per dispa
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
 
-Worker receipt: artifacts/ai/WP-001/reviewer/dispatch.json; canonical handoff: handoff/WP-001-review.md; initial launcher receipt names reviewer.md, reconcile both.
+Active receipt: artifacts/ai/WP-001/coder/dispatch.json; next handoff: handoff/WP-001-coder.md.

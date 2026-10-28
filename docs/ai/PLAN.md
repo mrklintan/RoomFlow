@@ -35,3 +35,4 @@ date | WP | role | model | effort | round | outcome
 2026-10-28 | WP-000 | conductor | current session unchanged | current session unchanged | 1 | migration prepared; awaiting plan OK; no worker dispatch
 
 2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | 3 | launched PID 20672; pre-use R02 review only; runtime model unexposed; initial CLI argument failure preserved
+2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | 3 | pre-use approved; exact one-once Deadline dispatched; no audio/network
