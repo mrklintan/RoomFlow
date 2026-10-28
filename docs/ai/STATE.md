@@ -25,7 +25,7 @@ Native once-only scopes remain consumed; no retries inferred from a new workflow
 Runtime limits, private evidence and exact native prerequisites: roles/safety.md and assigned WP.
 Music/raw LAN IDs/secrets stay local; never add them or original private archives to Git.
 All role returns use handoff files; conductor reads them directly, no cross-chat send permission dependency.
-Active automation roomflow-watchdog checks every 15 minutes: status and handoff freshness; no duplicate dispatch to active workers.
+Active automation roomflow-watchdog checks every 5 minutes: status and handoff freshness; no duplicate dispatch to active workers.
 Usage refreshed2026-10-28: ordinaryUsageAllowed=true, usedPercent1, purchased credits0. Prior worker stopped at usage limit.
 Conductor session keeps current settings; worker model/effort explicit per dispatch, no pre-test.
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
