@@ -9,7 +9,7 @@ P00/P01/P02 merged. Main remains88b98447b8602ced6c9e280d26689d3d3af1de0a. P03 in
 Private repo mrklintan/RoomFlow confirmed; PR4 OPEN/DRAFT, stage/p03-homepod-stereo -> main.
 Conductor published exact718351f by fast-forward; remote branch and PR head independently read back exact full SHA.
 No main push, forcepush, merge, public release, payload upload or raw evidence publication.
-CURRENT NEXT: Michael accepts F1 residual risk for exact local single-user consumer; SAME reviewer finishes other controls, no code/native start.
+CURRENT NEXT: consumer APPROVED with accepted F1; Michael supplies fresh ordinary pwsh>=7.6 PID/adminFalse, then exact final one-use authority.
 CI SUCCESS exact718351f: push40752861685/job123043881106 completed19:18:30Z; PR40752870336/job123043911779 completed19:19:43Z.
 Source review APPROVED_DIAGNOSTIC_SOURCE: handoff/WP-001-review-diagnostic.md SHA7BDDD14C66309E7C233BE3FB20DD01EEE4407CCCDCD5DE2BDDF0B798FB1AC36A.
 Independent measured gain:9 invalid before/after cases0->3 safe fields,31 own controls,25 focused tests; source cycle complete.
@@ -22,7 +22,7 @@ Native original Deadline e4 failed observer4 after464ms; original exception UNKN
 Owner7840 and root26312 later absent; this does not qualify identity-bound original exits or complete ONE3s cleanup.
 Original accepted e4 scopes: four v2 initialization rejections, ordinary Inspection, blocked Cancellation. They are consumed, not renewed.
 No actual MF/audio/LAN/hardware acceptance. No audible readiness granted; no automatic connect/reconnect.
-F1 remains factual but Michael declined correction for private/single-user use; no general waiver. Reviewer continuation completes omitted controls.
+Consumer APPROVED preuse,142 independent continuation controls. F1 remains accepted risk only exact local/private/single-user/serial use; no broad waiver.
 Package reviewer used its ONE safe restart after provider capacity failure; do not restart completed work.
 Diagnostic reviewer thread01a183bc-16cd-7171-94bf-7bf03213ab8b/local idle; cursor0ae42907-cb61-4b1b-957f-f5eaa9f354a6:2.
 Michael approved ONE extra diagnostic source cycle beyond5; completed, no budget reset or further source loop inferred.
@@ -38,4 +38,6 @@ Dashboard http://127.0.0.1:8765/dashboard/; local server receipt artifacts/ai/da
 Michael: NEW approval notification = confirmed local approval-alert.wav played TWICE,250ms gap; no repeat while pending, no product/audio-test authority.
 
 Human action consumer-F1-ownership-01 RESOLVED: accepted residual risk for exact candidate. No sound/approval request pending.
-ACTIVE same consumer reviewer thread01a18415-66e3-7171-92b8-fa5341fbdc77/local,cursora4867e45-35fb-4c21-8960-5e193e6ac38b:1; receipt artifacts/ai/WP-001/reviewer-diagnostic-consumer-continuation/dispatch.json. Poll this before treating old CHANGES_REQUIRED report as current.
+Consumer reviewer COMPLETE/idle thread01a18415-66e3-7171-92b8-fa5341fbdc77/local,cursora4867e45-35fb-4c21-8960-5e193e6ac38b:4. Final report SHA6F22A06B8EDFF707FA3DE6B21FFB361405EE605E001EB4216FFF354F7C0C21A8.
+
+NEW pending action diagnostic718351f-shell-context-01: fresh normal pwsh PID/version/adminFalse. Confirmed double-WAV notification requested once; no repeat while pending.
