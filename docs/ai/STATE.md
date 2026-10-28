@@ -10,7 +10,7 @@ Published product head e4db9c2 has accepted source/package review and green mana
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
 Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
-Next: approved extra diagnostic cycle COMPLETE; report measured gain. New package/consumer pre-use scope precedes any future native authority.
+Next: package exact approved718351f and check consumers statically/purely; NO source changes or native authority.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
 Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
@@ -43,3 +43,5 @@ Diagnostic source: C:\Git\RoomFlow-Diagnostic branch work/wp-001-observer-diagno
 Diagnostic review recovery: prior Git-ownership-only BLOCKED; exact command-scoped read-only trust authorized and verified. Single continuation, no new code cycle.
 
 Reviewer continuation COMPLETE/idle, thread01a183bc-16cd-7171-94bf-7bf03213ab8b/local, cursor0ae42907-cb61-4b1b-957f-f5eaa9f354a6:2; no active worker. Final source review handoff/WP-001-review-diagnostic.md SHA7BDDD14C66309E7C233BE3FB20DD01EEE4407CCCDCD5DE2BDDF0B798FB1AC36A.
+
+Active coder-package-preuse receipt artifacts/ai/WP-001/coder-package-preuse/dispatch.json; compile/package only. Approved source cycle complete; no reset of source review budget.
