@@ -1,5 +1,5 @@
 # WP-001 bounded diagnostic correction proposal
-Status: PREPARED, awaiting Michael's exception to the five-implementation-review-round limit.
+Status: APPROVED by Michael2026-10-28: ONE extra bounded implementation/test + independent review cycle; measurable improvement required.
 Independent actual verdict: REJECTED_ACTUAL_DEADLINE, handoff/WP-001-review-actual-result.md.
 Preserve consumed attempt and all original evidence. No native/Deadline/Cancellation retry or fresh runtime authority.
 Evidence: observer failed at464ms after coverage00 and owner snapshot01; coverage01/result/final release missing.
