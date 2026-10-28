@@ -21,7 +21,8 @@ if ($current.Count -eq 0 -or $current[-1].Value -notmatch ('^## CURRENT phase ov
 }
 $sourceRoot = $root
 if ($WorkId -eq 'WP-000') {
-    if ($Phase -ne 'workflow-completion') { throw 'WP-000 only permits workflow-completion' }
+    # Bounded workflow family; the last CURRENT override still authorizes the exact role/phase.
+    if ($Phase -notmatch '^workflow-(?:completion|publication|r0[2-5])$') { throw 'WP-000 only permits completion, publication or workflow correction rounds r02-r05' }
     $sourceRoot = 'C:\Git\RoomFlow-Workflow-Audit'
 } elseif ($WorkId -eq 'WP-002') {
     $sourceRoot = 'C:\Git\RoomFlow-WP002'
