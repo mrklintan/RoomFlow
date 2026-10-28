@@ -90,6 +90,7 @@ public static class InstrumentedDeathOracle
             phase.InventoryKind != InventoryKind.CompleteJobSnapshot || point.SnapshotSequence != phases.Length - 1 ||
             snapshots.Length != phases.Length || coverage.Length != phases.Length ||
             !InertLaunchContract.Valid(launch, binding, root, image, hash, phase.Timestamp) ||
+            !InertLaunchContract.ValidHistory(launch, snapshots, coverage) ||
             !phase.PreResumeMembershipVerified || !phase.JobOwnerHandleNonInheritable || !phase.InheritedParentHandleVerified) return false;
         for (int index = 0; index < phases.Length; index++)
         {

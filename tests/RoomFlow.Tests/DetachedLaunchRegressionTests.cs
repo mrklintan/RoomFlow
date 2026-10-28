@@ -118,8 +118,9 @@ public sealed partial class ProcessAccountingRegressionTests
         for (int i = 3; i < snapshots.Length; i++)
         {
             var count = new JobAccountingQuery(true, 2, 2, 0, 0);
+            var root = snapshots[i].Members.Single();
             snapshots[i] = snapshots[i] with { Before = count, After = count, Pids = new(true, 2, 2, 4, 24, [20, 30], 0),
-                Members = [RootRow(), extra], Ledger = [RootRow(), extra] };
+                Members = [root, extra], Ledger = [root, extra] };
             coverage[i] = Cover(snapshots[i]);
             Assert.Equal(AccountingReason.None, ProcessAccountingOracle.CoverageFailure(snapshots[i], coverage[i]));
         }

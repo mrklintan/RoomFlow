@@ -18,10 +18,11 @@ public sealed partial class ProcessAccountingRegressionTests
     {
         uint count = baseline || final ? 0u : 1u, total = baseline ? 0u : 1u;
         var accounting = new JobAccountingQuery(true, total, count, 0, 0);
+        var root = RootRow() with { Timestamp = final ? 1500 : 1000 + seq * 100 };
         return new(binding, seq, phase, final ? InventoryKind.FinalEmptyJob : InventoryKind.CompleteJobSnapshot,
             final ? 2300 : 1000 + seq * 100, final ? 2301 : 1001 + seq * 100, 1000, accounting,
             new(true, count, count, 4, 8 + count * 8, count == 0 ? [] : [20], 0), accounting,
-            count == 0 ? [] : [RootRow()], baseline ? [] : [RootRow()], AccountingStatus.Complete, AccountingReason.None);
+            count == 0 ? [] : [root], baseline ? [] : [root], AccountingStatus.Complete, AccountingReason.None);
     }
     private static CoverageReceipt Cover(JobSnapshot snapshot) => new(snapshot.Binding, snapshot.Sequence,
         snapshot.Members.Select(row => new ObserverCoverage(row, row.Identity, row.ImagePath, row.ImageStatus, row.Sha256,
@@ -33,7 +34,7 @@ public sealed partial class ProcessAccountingRegressionTests
     {
         var binding = Binding(); string[] phases = ["baseline", "after-creation", "before-resume", "pre-inspect", "post-inspect", "pre-stop"];
         var snapshots = phases.Select((phase, i) => Snapshot(binding, i, phase, i == 0)).ToArray();
-        return new(binding, snapshots, snapshots.Select(Cover).ToArray(), new(binding, [RootRow()], [Exit(1900)], true, 2000),
+        return new(binding, snapshots, snapshots.Select(Cover).ToArray(), new(binding, snapshots[^1].Ledger, [Exit(1900)], true, 2000),
             new(binding, [Exit(2100)], 0, true, 2200, 2201),
             new(binding, Snapshot(binding, 6, "final-empty", final: true), true, true, 2050, 2200, AccountingReason.None),
             new(binding, true, true, true, true, 2400),
@@ -64,8 +65,9 @@ public sealed partial class ProcessAccountingRegressionTests
             ImagePath = variant == "missing-image" ? null : variant == "plausible-vendor" ? @"C:\Windows\plausible.exe" : Image,
             ImageStatus = ImageEvidenceStatus.NotReadUnreviewedImage, ParentPid = null, ParentIdentity = null, Relationship = RelationshipStatus.Unresolved };
         var count = new JobAccountingQuery(true, 2, 2, 0, 0);
+        var root = snapshot.Members.Single();
         snapshots[3] = snapshot with { Before = count, After = count, Pids = new(true, 2, 2, 4, 24, [20, 30], 0),
-            Members = [RootRow(), extra], Ledger = [RootRow(), extra] };
+            Members = [root, extra], Ledger = [root, extra] };
         Assert.NotEqual(AccountingReason.None, Qualify(good with { Snapshots = snapshots }));
     }
 

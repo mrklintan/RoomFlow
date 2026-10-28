@@ -67,7 +67,8 @@ public static class ProcessAccountingOracle
         if (result.Initialization is not null || ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(result.Binding.Request.Case))) return AccountingReason.MissingRecord;
         if (result.Binding.Request.Case == "Inspection" && (result.BlockedControl is not null || result.ProtocolControl is not null)) return AccountingReason.WrongRun;
         if (ContainmentCasePolicy.IsDeath(Enum.Parse<ContainmentCase>(result.Binding.Request.Case))) return AccountingReason.MissingRecord;
-        if (result.Snapshots.Length < 3 || !InertLaunchContract.Valid(result.Launch, result.Binding, root, image, hash, result.Snapshots[2].StartedAt))
+        if (result.Snapshots.Length < 3 || !InertLaunchContract.Valid(result.Launch, result.Binding, root, image, hash, result.Snapshots[2].StartedAt) ||
+            !InertLaunchContract.ValidHistory(result.Launch, result.Snapshots, result.Coverage))
             return AccountingReason.MissingRecord;
         if (result.Status != AccountingStatus.Complete || result.Reason != AccountingReason.None)
             return result.Reason == AccountingReason.None ? AccountingReason.InventoryIncomplete : result.Reason;

@@ -89,6 +89,13 @@ Owner JSON requires measured WorkMilliseconds/ReapMilliseconds rather than optio
 and its summary exit must agree with the expected retained root exit. These stricter new-source
 checks do not reinterpret historical JSON or qualify the preserved52906f source-bound package.
 
+The original root API return and identity retention must precede every complete snapshot,
+member/ledger row and independent live coverage already recording that retained root. This
+shared reconciliation applies to ordinary cases and every instrumented death prefix, starting
+with after-creation. Receipt publication/BeforeResumeAt may follow acknowledged after-creation
+coverage, as in the actual producer; it is still bounded by the later before-resume evidence.
+These source-only chronology checks grant no new native qualification or kernel-interval claim.
+
 ## Death admission, observations and limits
 
 The owner publishes a mandatory bound death point only after the complete required snapshot

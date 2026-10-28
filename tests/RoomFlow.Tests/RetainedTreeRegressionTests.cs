@@ -25,6 +25,7 @@ public sealed partial class RetainedTreeRegressionTests
         uint total = index == 0 ? 0u : tree && index >= 4 ? 2u : 1u;
         uint active = final ? 0 : total;
         ProcessEvidence[] ledger = total == 0 ? [] : total == 1 ? [Row(false)] : [Row(false), Row(true)];
+        ledger = ledger.Select(row => row with { Timestamp = final ? 1500 : 1000 + index * 100 }).ToArray();
         var query = new JobAccountingQuery(true, total, active, 0, 0);
         return new(binding, index, phase, final ? InventoryKind.FinalEmptyJob : InventoryKind.CompleteJobSnapshot,
             final ? 2300 : 1000 + index * 100, final ? 2301 : 1001 + index * 100, 1000, query,
@@ -44,7 +45,7 @@ public sealed partial class RetainedTreeRegressionTests
         var b = Binding(ContainmentCase.Descendant);
         var snapshots = ContainmentCasePolicy.Phases("Descendant").Select((phase, i) => Snapshot(b, i, phase)).ToArray();
         return new(b, snapshots, snapshots.Select(Cover).ToArray(),
-            new(b, [Row(false), Row(true)], [Exit(Root, 1900), Exit(Leaf, 1901)], true, 2000),
+            new(b, snapshots[^1].Ledger, [Exit(Root, 1900), Exit(Leaf, 1901)], true, 2000),
             new(b, [Exit(Root, 2100), Exit(Leaf, 2101)], 0, true, 2200, 2201),
             new(b, Snapshot(b, 6, "final-empty", true), true, true, 2050, 2200, AccountingReason.None),
             new(b, true, true, true, true, 2400), Launch(b), AccountingStatus.Complete, AccountingReason.None,
@@ -124,8 +125,9 @@ public sealed partial class RetainedTreeRegressionTests
 
     private static ProcessAccountingResult ChangeLeaf(ProcessAccountingResult r, Func<ProcessEvidence, ProcessEvidence> change)
     {
-        var s = r.Snapshots.ToArray(); var row = change(Row(true));
-        s[4] = s[4] with { Members = [Row(false), row], Ledger = [Row(false), row] };
+        var s = r.Snapshots.ToArray(); var row = change(s[4].Members.Single(member => member.Identity == Leaf));
+        var root = s[4].Members.Single(member => member.Identity == Root);
+        s[4] = s[4] with { Members = [root, row], Ledger = [root, row] };
         var c = r.Coverage.ToArray(); c[4] = Cover(s[4]);
         return r with { Snapshots = s, Coverage = c };
     }
