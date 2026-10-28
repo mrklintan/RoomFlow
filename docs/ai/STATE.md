@@ -41,3 +41,5 @@ Actual-result reviewer: single context-safe restart after usage-stop; original f
 Diagnostic source: C:\Git\RoomFlow-Diagnostic branch work/wp-001-observer-diagnostics; explicit exception only, not a round-budget reset.
 
 Diagnostic review recovery: prior Git-ownership-only BLOCKED; exact command-scoped read-only trust authorized and verified. Single continuation, no new code cycle.
+
+ACTIVE same reviewer thread01a183bc-16cd-7171-94bf-7bf03213ab8b/local, cursor0ae42907-cb61-4b1b-957f-f5eaa9f354a6:1; continuation receipt artifacts/ai/WP-001/reviewer-diagnostic-continuation/dispatch.json. Poll this thread before interpreting old CLI receipt or BLOCKED handoff. Local package-free restore avoids private NuGet config; no source/native retry.
