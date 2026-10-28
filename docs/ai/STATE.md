@@ -38,3 +38,4 @@ Dashboard http://127.0.0.1:8765/dashboard/; local server receipt artifacts/ai/da
 Michael: NEW approval notification = confirmed local approval-alert.wav played TWICE,250ms gap; no repeat while pending, no product/audio-test authority.
 
 Human action consumer-F1-ownership-01 RESOLVED: accepted residual risk for exact candidate. No sound/approval request pending.
+ACTIVE same consumer reviewer thread01a18415-66e3-7171-92b8-fa5341fbdc77/local,cursora4867e45-35fb-4c21-8960-5e193e6ac38b:1; receipt artifacts/ai/WP-001/reviewer-diagnostic-consumer-continuation/dispatch.json. Poll this before treating old CHANGES_REQUIRED report as current.
