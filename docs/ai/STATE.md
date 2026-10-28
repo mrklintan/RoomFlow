@@ -10,7 +10,7 @@ Published product head e4db9c2 has accepted source/package review and green mana
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
 Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
-Next: Michael APPROVED ONE extra diagnostic cycle; coder implements/pure-tests measured improvement in isolated RoomFlow-Diagnostic.
+Next: fresh independent review of diagnostic source718351f98cacf6c078f7787b1a18483ea369e049; measurable gains still need independent verification.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
 Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
@@ -31,7 +31,7 @@ Conductor session keeps current settings; worker model/effort explicit per dispa
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
 
-Actual result REJECTED; origin UNKNOWN. Active coder-diagnostic receipt; no native retry. Fresh reviewer follows exact changed source SHA.
+Actual result REJECTED; origin UNKNOWN. Active reviewer-diagnostic receipt; one approved extra source cycle, no native retry.
 Michael: future worker launches visible (-WindowStyle Normal), WITHOUT -NoExit; auto-close on completion, keep logs; do not restart active worker.
 
 Final recovery authority: artifacts/ai/WP-001/conductor/Recovery.Authorization.FINAL.json SHA256=5670F76F15123B8E4B3706052CBCD50A0AD169400EF14B55560EB9092ED3E36C; not executed by conductor.

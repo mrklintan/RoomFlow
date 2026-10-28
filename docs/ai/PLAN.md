@@ -48,3 +48,4 @@ date | WP | role | model | effort | round | outcome
 2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | actual-result acceptance | prior worker usage-limit failed; current ordinary usage allowed, single safe restart; no native retry, no code review loop reset
 2026-10-28 | WP-001 | conductor | unchanged | unchanged |5 exhausted | independent actual result REJECTED; exact originating exception discarded; diagnostic correction proposal prepared; Michael decision required, no sixth automatic code round
 2026-10-28 | WP-001 | coder | gpt-6.1-sol | medium | explicit extra cycle1 | Michael approved measured diagnostic improvement; isolated source branch; pure tests only, no native
+2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | approved extra cycle1 | source718351f98cacf6c078f7787b1a18483ea369e049; fresh independent before/after diagnostics review; no native
