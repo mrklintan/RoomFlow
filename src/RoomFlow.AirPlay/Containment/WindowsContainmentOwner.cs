@@ -23,11 +23,11 @@ public sealed class WindowsContainmentOwner
     // Only the separately reviewed inert CLI calls this; the app has no reference to it.
     // Ownership of the pinned payload transfers to the lease until confirmed reap.
     public async Task<ContainmentOwnerResult> RunAsync(PinnedContainmentPackage package, ContainmentCase fault,
-        string evidenceDirectory, Action<ContainmentCheckpoint> phase, CancellationToken token)
+        string evidenceDirectory, Action<ContainmentCheckpoint> phase, CancellationToken token, long ownerStartedAt = 0)
     {
         if (!ContainmentCasePolicy.Allowed(fault)) throw new ArgumentException("Case remains held.", nameof(fault));
         _reservation = _gate.Reserve();
-        _lease = new WindowsContainedHelperLease(package, fault, phase)
+        _lease = new WindowsContainedHelperLease(package, fault, phase, ownerStartedAt)
         { ReapFaultEnabled = fault == ContainmentCase.CleanupTimeout };
         try
         {

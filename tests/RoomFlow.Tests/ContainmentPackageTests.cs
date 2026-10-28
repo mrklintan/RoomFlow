@@ -167,7 +167,7 @@ public sealed class ContainmentPackageTests
     [InlineData("extra")]
     [InlineData("duplicate")]
     [InlineData("reordered")]
-    public void VersionEightRequiresExactCompiledCasePolicies(string change)
+    public void VersionNineRequiresExactCompiledCasePolicies(string change)
     {
         using var fixture = new BundleFixture(); var policies = fixture.Manifest.CasePolicies!;
         fixture.ReplaceManifest(fixture.Manifest with { CasePolicies = change switch
@@ -201,7 +201,7 @@ public sealed class ContainmentPackageTests
             foreach (string name in names) File.WriteAllText(Path.Combine(Bundle, name), "Synthetic file only. Never executed.");
             var files = names.Select(n => new ContainmentFile(n, new FileInfo(Path.Combine(Bundle, n)).Length,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Bundle, n)))))).ToArray();
-            Manifest = new(8, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 2, ProcessAccountingContract.Policy,
+            Manifest = new(9, Source, Root, "RoomFlow.Containment.exe", files, Environment.OSVersion.VersionString, 2, ProcessAccountingContract.Policy,
                 InertLaunchContract.Profile, InertLaunchContract.CreationFlags, InertLaunchContract.Subsystem,
                 ContainmentCasePolicy.Cases.Select(ContainmentCasePolicy.For).ToArray()); ReplaceManifest(Manifest);
         }

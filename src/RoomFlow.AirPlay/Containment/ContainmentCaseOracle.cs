@@ -27,7 +27,9 @@ public static class ContainmentCaseOracle
                 r.Accounting is { Status: AccountingStatus.Complete, Reason: AccountingReason.None } &&
                 ProcessAccountingOracle.Qualify(r.Accounting, new(r.HelperProcessId, r.HelperCreationTime), expectedImage, expectedSha256) == AccountingReason.None,
             ContainmentCase.NoParallel => complete && r.ParallelReservationRejected && completePeerCount == 1,
-            ContainmentCase.Descendant => complete && completePeerCount == 2,
+            ContainmentCase.Descendant => complete && r.Accounting?.Binding.Request.Case == "Descendant" && !r.DeadlineExpired &&
+                r.WorkMilliseconds is >= 0 and < 20000 && r.ReapMilliseconds is >= 0 and <= 3000 && expectedImage is not null && expectedSha256 is not null &&
+                ProcessAccountingOracle.Qualify(r.Accounting, new(r.HelperProcessId, r.HelperCreationTime), expectedImage, expectedSha256) == AccountingReason.None,
             ContainmentCase.Deadline or ContainmentCase.Cancellation =>
                 BlockedControlOracle.Expected(fault, r, expectedImage, expectedSha256),
             ContainmentCase.CleanupTimeout => created && r.Outcome == "ExplicitReapRetry" && Has(r, Complete) &&

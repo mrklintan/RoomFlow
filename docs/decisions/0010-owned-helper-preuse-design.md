@@ -1,5 +1,14 @@
 # ADR 0010 — owned helper and pre-use qualification design
 
+## WP-002 instrumented-scope clarification
+
+The current [retained-tree contract](../development/P03-WP002-RETAINED-TREE.md) implements
+bounded root/descendant observation and instrumented post-creation, pre-resume and pre-permit
+points. Literal kernel-during-creation and zero-parent-instruction intervals remain
+INDETERMINATE. Job emptiness is measured only while the owner can query its private Job;
+owner death produces retained-exit observations, not an invented final Job/resource receipt.
+This clarification is not native/MF acceptance or permission to execute the held candidate.
+
 Date: 2026-10-26. Status: PROPOSED FOR INDEPENDENT DESIGN REVIEW; not permission to execute.
 Base: merged P02 `88b98447b8602ced6c9e280d26689d3d3af1de0a`.
 Assignment: `P03-20261026T0730-conductor-stage-entry.md` in the external coordination handoffs.

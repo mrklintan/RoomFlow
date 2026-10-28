@@ -66,10 +66,13 @@ public static class ProcessAccountingOracle
             return AccountingReason.MissingRecord;
         if (result.Initialization is not null || ContainmentCasePolicy.IsInitialization(Enum.Parse<ContainmentCase>(result.Binding.Request.Case))) return AccountingReason.MissingRecord;
         if (result.Binding.Request.Case == "Inspection" && (result.BlockedControl is not null || result.ProtocolControl is not null)) return AccountingReason.WrongRun;
+        if (ContainmentCasePolicy.IsDeath(Enum.Parse<ContainmentCase>(result.Binding.Request.Case))) return AccountingReason.MissingRecord;
         if (result.Snapshots.Length < 3 || !InertLaunchContract.Valid(result.Launch, result.Binding, root, image, hash, result.Snapshots[2].StartedAt))
             return AccountingReason.MissingRecord;
         if (result.Status != AccountingStatus.Complete || result.Reason != AccountingReason.None)
             return result.Reason == AccountingReason.None ? AccountingReason.InventoryIncomplete : result.Reason;
+        bool tree = result.Binding.Request.Case == "Descendant";
+        if (!tree && result.Descendant is not null || tree && (result.BlockedControl is not null || result.ProtocolControl is not null)) return AccountingReason.WrongRun;
         string[] phases = ContainmentCasePolicy.Phases(result.Binding.Request.Case);
         if (result.Snapshots.Length != phases.Length || result.Coverage.Length != phases.Length) return AccountingReason.MissingRecord;
         for (int index = 0; index < phases.Length; index++)
@@ -89,29 +92,35 @@ public static class ProcessAccountingOracle
                 if (coverage.Rows.Length != 0 || coverage.Retained.Length != 0 || coverage.OmissionCount != 0)
                     return AccountingReason.ObserverCoverageMissing;
             }
-            else if (snapshot.Members.Length != 1 || snapshot.Ledger.Length != 1)
+            else if (snapshot.Members.Length != (tree && index >= 4 ? 2 : 1) || snapshot.Ledger.Length != (tree && index >= 4 ? 2 : 1))
                 return AccountingReason.UnexpectedMember;
             foreach (var row in snapshot.Ledger)
-            { failure = RoleFailure(row, root, result.Binding.Owner, image, hash); if (failure != AccountingReason.None) return failure; }
+            { failure = RetainedTreeContract.RoleFailure(row, result.Binding, root, result.Descendant, image, hash, snapshot.StartedAt); if (failure != AccountingReason.None) return failure; }
             failure = CoverageFailure(snapshot, coverage); if (failure != AccountingReason.None) return failure;
         }
         if (result.OwnerExits is not { } owner || result.ObserverTerminal is not { } observer || result.FinalJob is not { } final ||
             result.Release is not { } release) return AccountingReason.MissingRecord;
         if (owner.Binding != result.Binding || observer.Binding != result.Binding || final.Binding != result.Binding || release.Binding != result.Binding)
             return AccountingReason.WrongRun;
-        if (owner.Ledger.Length != 1 || owner.Ledger[0].Identity != root || observer.OmissionCount != 0 ||
-            !Exited(owner.Exits, root, image, ContainmentCasePolicy.ExitCode(result.Binding.Request.Case)) || !Exited(observer.Exits, root, image, ContainmentCasePolicy.ExitCode(result.Binding.Request.Case)) ||
-            RoleFailure(owner.Ledger[0], root, result.Binding.Owner, image, hash) != AccountingReason.None) return AccountingReason.ExitEvidenceMissing;
+        InertProcessIdentity[] expected = tree && RetainedTreeContract.Valid(result.Descendant, result.Binding, root, image, hash, result.Snapshots[4].StartedAt)
+            ? [root, result.Descendant!.Leaf] : [root];
+        if (tree && expected.Length != 2 || owner.Ledger.Length != expected.Length || observer.OmissionCount != 0 ||
+            !owner.Ledger.Select(row => row.Identity).OrderBy(row => row!.ProcessId).SequenceEqual(expected.OrderBy(row => row.ProcessId)) ||
+            !ExitedSet(owner.Exits, expected, image, ContainmentCasePolicy.ExitCode(result.Binding.Request.Case)) ||
+            !ExitedSet(observer.Exits, expected, image, ContainmentCasePolicy.ExitCode(result.Binding.Request.Case)) ||
+            owner.Ledger.Any(row => RetainedTreeContract.RoleFailure(row, result.Binding, root, result.Descendant, image, hash, owner.Timestamp) != AccountingReason.None))
+            return AccountingReason.ExitEvidenceMissing;
         if (!owner.IpcDrained || !observer.AllProcessReferencesReleased || !final.OwnerProcessReferencesReleased ||
             !final.ObserverProcessReferencesReleased || !release.IpcDrained || !release.ProcessAndThreadReferencesReleased ||
             !release.JobClosed || !release.OtherResourcesClosed) return AccountingReason.ReferencesNotReleased;
         var empty = final.Snapshot;
         if (empty.Binding != result.Binding || empty.Sequence != phases.Length || empty.Kind != InventoryKind.FinalEmptyJob ||
             SnapshotFailure(empty) != AccountingReason.None || empty.Pids.Assigned != 0 || empty.Pids.Listed != 0 ||
-            empty.Members.Length != 0 || empty.After.ActiveProcesses != 0 || empty.After.TotalProcesses != 1 || empty.Ledger.Length != 1 ||
-            RoleFailure(empty.Ledger[0], root, result.Binding.Owner, image, hash) != AccountingReason.None ||
-            owner.Timestamp < result.Snapshots[^1].EndedAt || owner.Timestamp < owner.Exits[0].Timestamp ||
-            observer.ReleasedAt < observer.Exits[0].Timestamp || observer.Timestamp < observer.ReleasedAt ||
+            empty.Members.Length != 0 || empty.After.ActiveProcesses != 0 || empty.After.TotalProcesses != expected.Length || empty.Ledger.Length != expected.Length ||
+            !empty.Ledger.Select(row => row.Identity).OrderBy(row => row!.ProcessId).SequenceEqual(expected.OrderBy(row => row.ProcessId)) ||
+            empty.Ledger.Any(row => RetainedTreeContract.RoleFailure(row, result.Binding, root, result.Descendant, image, hash, empty.StartedAt) != AccountingReason.None) ||
+            owner.Timestamp < result.Snapshots[^1].EndedAt || owner.Exits.Any(row => owner.Timestamp < row.Timestamp) ||
+            observer.Exits.Any(row => observer.ReleasedAt < row.Timestamp) || observer.Timestamp < observer.ReleasedAt ||
             final.OwnerReferencesReleasedAt < owner.Timestamp || observer.ReleasedAt < owner.Timestamp ||
             final.ObserverReferencesReleasedAt != observer.ReleasedAt || empty.StartedAt < Math.Max(final.OwnerReferencesReleasedAt, observer.ReleasedAt) ||
             release.Timestamp < empty.EndedAt) return AccountingReason.FinalJobNotProvenEmpty;
@@ -121,6 +130,10 @@ public static class ProcessAccountingOracle
             return AccountingReason.MissingRecord;
         return AccountingReason.None;
     }
+
+    private static bool ExitedSet(ProcessExitEvidence[] rows, InertProcessIdentity[] expected, string image, int exit) =>
+        rows.Length == expected.Length && rows.Select(row => row.Identity).Distinct().Count() == expected.Length &&
+        expected.All(identity => Exited(rows.Where(row => row.Identity == identity).ToArray(), identity, image, exit));
 
     private static bool Exited(ProcessExitEvidence[] rows, InertProcessIdentity root, string image, int expectedExit) => rows.Length == 1 && rows[0].Identity == root &&
         rows[0].ImagePath == image && rows[0].Timestamp > 0 &&

@@ -16,14 +16,14 @@ namespace RoomFlow.Containment;
 internal static class Program
 {
     private static readonly JsonSerializerOptions ObservationJson = new()
-    { MaxDepth = 12, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, Converters = { new JsonStringEnumConverter(allowIntegerValues: false) } };
+    { MaxDepth = 12, RespectRequiredConstructorParameters = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, Converters = { new JsonStringEnumConverter(allowIntegerValues: false) } };
     private const string ExecutionFlag = "--execute-reviewed-inert-package";
     public static async Task<int> Main(string[] args)
     {
         try
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || IntPtr.Size != 8) return 2;
-            if (args is ["--leaf"]) return 2; // v3 has no assigned leaf role.
+            if (args.Length == 4 && args[0] == "--leaf") return await WindowsInertDescendant.RunLeafAsync(args);
             if (args.Length == 7 && args[0] == "--helper") return await HelperAsync(args);
             if (args.Length == 7 && args[6] == ExecutionFlag)
             {
@@ -110,12 +110,12 @@ internal static class Program
             Thread.Sleep(30000); // Deliberately ignore pipe/cancellation; Job owner must terminate us.
             return 2;
         }
-        if (fault is ContainmentCase.Descendant or ContainmentCase.ParentDeathBeforeNativePermit)
+        if (ContainmentCasePolicy.HasDescendant(fault))
         {
-            var start = new ProcessStartInfo(args[5]) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
-                WorkingDirectory = Path.GetDirectoryName(args[5])! };
-            start.ArgumentList.Add("--leaf");
-            using var child = Process.Start(start) ?? throw new IOException("Could not create inert descendant.");
+            var launch = AccountingFiles.Read<InertLaunchReceipt>(Path.Combine(args[6], "launch.json"));
+            if (launch.Root.ProcessId != Environment.ProcessId || launch.Binding.Request.Case != fault.ToString() ||
+                launch.Binding.Owner.ProcessId != parentPid || launch.Binding.Owner.CreationTime != WindowsContainmentNative.CreationTime(parent)) return 2;
+            await WindowsInertDescendant.CreateAsync(args[5], args[6], launch.Binding, launch.Root, launch.Sha256, limit.Token);
         }
         await ControlFrame.WriteAsync(pipe, (inspect with { Kind = HelperControlKind.Inspected }).Encode(), limit.Token);
         // No activation permit, codec/network/capture operation or input audio exists.
@@ -174,7 +174,7 @@ internal static class Program
                     [], Stopwatch.GetTimestamp(), 0, 0, false, false));
             }
             var owner = new WindowsContainmentOwner();
-            var result = await owner.RunAsync(package, fault, output, Phase, CancellationToken.None);
+            var result = await owner.RunAsync(package, fault, output, Phase, CancellationToken.None, ownerStartedAt);
             Write(output, "result", result);
             return result.Reaped ? 0 : 3;
         }
@@ -206,6 +206,9 @@ internal static class Program
         var handles = new Dictionary<InertProcessIdentity, SafeFileHandle>();
         var observedImages = new Dictionary<InertProcessIdentity, string?>();
         var coverage = new List<CoverageReceipt>();
+        var snapshots = new List<JobSnapshot>();
+        InstrumentedDeathEvidence? deathEvidence = null;
+        long referencesReleasedAt = 0;
         AccountingBinding? binding = null;
         ObserverTerminalReceipt? terminal = null;
         int next = 0; bool failed = false, forcedOwnerCleanup = false;
@@ -235,6 +238,7 @@ internal static class Program
                     diagnostics.Mark(ObserverStage.SnapshotValidation);
                     if (snapshot.Binding != binding || snapshot.Sequence != next || snapshot.Members.Length > 4 || snapshot.Ledger.Length > 4)
                         throw new InvalidDataException("Observer snapshot binding rejected.");
+                    snapshots.Add(snapshot);
                     diagnostics.Mark(ObserverStage.CoverageCollection);
                     var rows = new List<ObserverCoverage>();
                     foreach (var target in snapshot.Members)
@@ -282,6 +286,16 @@ internal static class Program
                     var receipt = new CoverageReceipt(binding, next, rows.ToArray(), handles.Keys.ToArray(), rows.Count(row => row.Reason != AccountingReason.None), Stopwatch.GetTimestamp());
                     diagnostics.Mark(ObserverStage.CoverageWrite);
                     coverage.Add(receipt); AccountingFiles.Write(ownerDirectory, $"coverage-{next:D2}", receipt); next++;
+                }
+                string deathPath = Path.Combine(ownerDirectory, "instrumented-death-point.json");
+                if (ContainmentCasePolicy.IsDeath(fault) && binding is not null && File.Exists(deathPath))
+                {
+                    deathEvidence = await InjectInstrumentedDeathAsync(owner, ownerHandle, handles, binding,
+                        AccountingFiles.Read<InstrumentedDeathPoint>(deathPath), snapshots.ToArray(), coverage.ToArray(),
+                        AccountingFiles.Read<InertLaunchReceipt>(Path.Combine(ownerDirectory, "launch.json")),
+                        ContainmentCasePolicy.HasDescendant(fault) ? AccountingFiles.Read<InertDescendantReceipt>(Path.Combine(ownerDirectory, "descendant.json")) : null,
+                        package, ownerDirectory);
+                    break; // One attempt only; no repaired admission, re-sampling for retry or next case.
                 }
                 string exitsPath = Path.Combine(ownerDirectory, "owner-exits.json");
                 if (binding is not null && terminal is null && File.Exists(exitsPath))
@@ -334,6 +348,22 @@ internal static class Program
                     handle.Dispose(); return Task.CompletedTask;
                 });
             handles.Clear();
+            referencesReleasedAt = Stopwatch.GetTimestamp();
+        }
+        if (ContainmentCasePolicy.IsDeath(fault))
+        {
+            if (deathEvidence is not null)
+                deathEvidence = deathEvidence with { ObserverReferencesReleased = true, ReferencesReleasedAt = referencesReleasedAt,
+                    ForcedCleanup = forcedOwnerCleanup || diagnostics.CleanupFailure is not null };
+            bool accepted = deathEvidence is not null && !failed && !diagnostics.Failed && !forcedOwnerCleanup &&
+                InstrumentedDeathOracle.Expected(deathEvidence, package.ExecutablePath,
+                    package.Manifest.Files.Single(file => file.Path == package.Manifest.Executable).Sha256);
+            Write(output, "observation", new { Case = fault.ToString(), Source = args[3], ManifestSha256 = args[2],
+                Disposition = accepted ? "PASS_INSTRUMENTED_SCOPE_ONLY" : "FAIL_OR_INCOMPLETE_OBSERVATION",
+                Evidence = deathEvidence, ObserverFailure = diagnostics.PrimaryFailure, ObserverCleanupFailure = diagnostics.CleanupFailure,
+                JobHandleHeldByObserver = false, PostDeathEmptyJobMeasured = false, OwnerResourceReleaseMeasured = false,
+                LiteralKernelBoundary = "INDETERMINATE", NativeAudioQualified = false });
+            return accepted ? 0 : 4;
         }
         ContainmentOwnerResult? result = null;
         string resultPath = Path.Combine(ownerDirectory, "result.json");
@@ -359,6 +389,11 @@ internal static class Program
             catch (Exception error) { failed = true; diagnostics.Capture(error); }
         }
         bool faultRecordsMatch = fault == ContainmentCase.Inspection;
+        if (fault == ContainmentCase.Descendant && result?.Accounting?.Descendant is { } descendant)
+        {
+            try { faultRecordsMatch = AccountingFiles.Read<InertDescendantReceipt>(Path.Combine(ownerDirectory, "descendant.json")) == descendant; }
+            catch (Exception error) { failed = true; diagnostics.Capture(error); }
+        }
         if (ContainmentCasePolicy.IsBlocked(fault) && result?.Accounting?.BlockedControl is { } trace)
         {
             try
@@ -422,154 +457,54 @@ internal static class Program
         return expected ? 0 : 4;
     }
 
-    private static async Task<int> ObserveLegacyCasesHeldAsync(string[] args)
+    private static async Task<InstrumentedDeathEvidence> InjectInstrumentedDeathAsync(Process owner, SafeFileHandle ownerHandle,
+        Dictionary<InertProcessIdentity, SafeFileHandle> handles, AccountingBinding binding, InstrumentedDeathPoint point,
+        JobSnapshot[] snapshots, CoverageReceipt[] coverage, InertLaunchReceipt launch, InertDescendantReceipt? descendant,
+        PinnedContainmentPackage package, string directory)
     {
-        using var package = new PinnedContainmentPackage(args[1], args[2], args[3]);
-        if (package.Manifest.WindowsBuild != Environment.OSVersion.VersionString) throw new PlatformNotSupportedException("Windows build differs from the reviewed package.");
-        string output = package.RequireEvidenceDirectory(args[5]);
-        using var executionLock = ContainmentExecutionLock.Acquire(Path.Combine(package.Manifest.WorkspaceRoot, "artifacts", "containment-evidence", ".execution.lock"));
-        string ownerDirectory = Path.Combine(output, "owner");
-        var fault = ContainmentArguments.ParseCase(args[4]);
-        var start = new ProcessStartInfo(package.ExecutablePath)
-        { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = package.DirectoryPath };
-        foreach (string value in new[] { "--owner", args[1], args[2], args[3], args[4], ownerDirectory, ExecutionFlag }) start.ArgumentList.Add(value);
-        start.Environment.Clear();
-        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        string tmp = Path.Combine(output, "observer-tmp"); Directory.CreateDirectory(tmp);
-        foreach (var pair in new Dictionary<string, string> { ["SystemRoot"] = windows, ["windir"] = windows,
-            ["TEMP"] = tmp, ["TMP"] = tmp, ["DOTNET_EnableDiagnostics"] = "0", ["COMPlus_EnableDiagnostics"] = "0" }) start.Environment.Add(pair.Key, pair.Value);
-        using var owner = Process.Start(start) ?? throw new IOException("Could not start inert owner.");
-        using var ownerHandle = new SafeFileHandle(owner.SafeHandle.DangerousGetHandle(), false);
-        long ownerCreated = WindowsContainmentNative.CreationTime(ownerHandle);
-        var ownerIdentity = new InertProcessIdentity(owner.Id, ownerCreated);
-        var handles = new Dictionary<InertProcessIdentity, SafeFileHandle>();
-        bool killed = false, boundaryObserved = false;
-        long killAt = 0, killReturnedAt = 0, latchBefore = -1, latchAfter = -1;
-        ContainmentCheckpoint? selectedPhase = null;
-        InertProcessObservation[] before = [], after = [];
-        var elapsed = Stopwatch.StartNew();
-        bool deathCase = fault is ContainmentCase.ParentDeathDuringCreation or ContainmentCase.ParentDeathAfterCreation or
-            ContainmentCase.ParentDeathBeforeResume or ContainmentCase.ParentDeathBeforeNativePermit;
-        string? targetPhase = fault switch
+        string hash = package.Manifest.Files.Single(file => file.Path == package.Manifest.Executable).Sha256;
+        if (!InstrumentedDeathOracle.Ready(point, snapshots, coverage, launch, descendant, binding, launch.Root, package.ExecutablePath, hash) ||
+            handles.Count != point.Checkpoint.Children.Length || point.Checkpoint.Children.Any(identity => !handles.ContainsKey(identity)))
+            throw new InvalidDataException("Instrumented death inventory rejected.");
+        using var latch = new TerminationLatch(Path.Combine(directory, "termination-latch.bin"), false);
+        InertProcessObservation[] Sample() => handles.Select(pair =>
         {
-            ContainmentCase.ParentDeathDuringCreation => "creation-call-enter",
-            ContainmentCase.ParentDeathAfterCreation => "after-creation",
-            ContainmentCase.ParentDeathBeforeResume => "before-resume",
-            ContainmentCase.ParentDeathBeforeNativePermit => "before-native-permit",
-            _ => null
-        };
-        void Capture(int parent, SafeFileHandle retainedParent)
-        {
-            uint wait = WindowsContainmentNative.WaitForSingleObject(retainedParent, 0);
-            if (wait is not (0 or 258)) throw new IOException("Parent identity wait failed.");
-            long latest = wait == 0 ? WindowsContainmentNative.ExitTime(retainedParent) : long.MaxValue;
-            foreach (var handle in WindowsContainmentNative.ObserveChildren((uint)parent, package.ExecutablePath, ownerCreated, latest))
-            {
-                var identity = new InertProcessIdentity((int)WindowsContainmentNative.GetProcessId(handle), WindowsContainmentNative.CreationTime(handle));
-                if (!handles.TryAdd(identity, handle)) handle.Dispose();
-            }
-        }
-        InertProcessObservation[] Sample(ContainmentCheckpoint checkpoint) => checkpoint.Children.Select(identity =>
-        {
-            uint wait = handles.TryGetValue(identity, out var handle) ? WindowsContainmentNative.WaitForSingleObject(handle, 0) : uint.MaxValue;
-            var state = !handles.ContainsKey(identity) ? ProcessWaitState.Missing : wait switch
-            { 258 => ProcessWaitState.Alive, 0 => ProcessWaitState.Exited, _ => ProcessWaitState.Failed };
-            return new InertProcessObservation(identity, state, Stopwatch.GetTimestamp());
+            uint wait = WindowsContainmentNative.WaitForSingleObject(pair.Value, 0);
+            return new InertProcessObservation(pair.Key, wait == 258 ? ProcessWaitState.Alive : wait == 0 ? ProcessWaitState.Exited : ProcessWaitState.Failed,
+                Stopwatch.GetTimestamp());
         }).ToArray();
-        static ContainmentCheckpoint ReadPhase(string path)
+        long latchBefore = latch.Read();
+        bool ownerAlive = WindowsContainmentNative.WaitForSingleObject(ownerHandle, 0) == 258;
+        var before = Sample();
+        long killAt = Stopwatch.GetTimestamp();
+        bool admitted = ParentDeathOracle.CanInject(point.Checkpoint, point.Checkpoint.Phase, binding.Owner,
+            point.Checkpoint.Children.Length, before, killAt, Stopwatch.Frequency, latchBefore, ownerAlive);
+        bool killed = false;
+        if (admitted)
         {
-            if (new FileInfo(path).Length is <= 0 or > 4096) throw new InvalidDataException("Invalid checkpoint size.");
-            return JsonSerializer.Deserialize<ContainmentCheckpoint>(File.ReadAllBytes(path), ObservationJson)
-                ?? throw new InvalidDataException("Invalid checkpoint.");
+            // Exact retained Process wrapper, not a fresh lookup by PID. No tree-kill or Job handle.
+            try { owner.Kill(false); killed = true; }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (InvalidOperationException) { }
         }
-        try
+        long returnedAt = Stopwatch.GetTimestamp();
+        ProcessExitEvidence[] exits = [];
+        InertProcessObservation[] after = [];
+        if (killed)
         {
-            while (!owner.HasExited && elapsed.Elapsed < TimeSpan.FromSeconds(35))
+            do
             {
-                Capture(owner.Id, ownerHandle);
-                foreach (var identity in handles.Keys.ToArray()) Capture(identity.ProcessId, handles[identity]);
-                string checkpointPath = Path.Combine(ownerDirectory, targetPhase + ".json");
-                string latchPath = Path.Combine(ownerDirectory, "termination-latch.bin");
-                if (deathCase && !killed && File.Exists(checkpointPath) && File.Exists(latchPath))
-                {
-                    var checkpoint = ReadPhase(checkpointPath);
-                    using var latch = new TerminationLatch(latchPath, false);
-                    before = Sample(checkpoint);
-                    latchBefore = latch.Read();
-                    killAt = Stopwatch.GetTimestamp();
-                    bool ownerAlive = WindowsContainmentNative.WaitForSingleObject(ownerHandle, 0) == 258;
-                    int required = fault == ContainmentCase.ParentDeathBeforeNativePermit ? 2 : 1;
-                    boundaryObserved = ParentDeathOracle.CanInject(checkpoint, targetPhase!, ownerIdentity, required,
-                        before, killAt, Stopwatch.Frequency, latchBefore, ownerAlive);
-                    if (boundaryObserved)
-                    {
-                        selectedPhase = checkpoint;
-                        owner.Kill(false); // Only retained created owner, after exact live-identity admission.
-                        killReturnedAt = Stopwatch.GetTimestamp();
-                        killed = true;
-                        await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-                        latchAfter = latch.Read(); // Exclude a watchdog/Stop call racing before owner death.
-                    }
-                }
-                await Task.Delay(2);
-            }
-            if (!owner.HasExited) owner.Kill(false); // Cleanup only: never counts as a qualified injection.
-            await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            Capture(owner.Id, ownerHandle);
-            foreach (var identity in handles.Keys.ToArray()) Capture(identity.ProcessId, handles[identity]);
-            if (selectedPhase is not null)
-            {
-                do
-                {
-                    after = Sample(selectedPhase);
-                    if (after.All(o => o.State == ProcessWaitState.Exited)) break;
-                    if (Stopwatch.GetElapsedTime(killAt) >= TimeSpan.FromSeconds(3)) break;
-                    await Task.Delay(10);
-                } while (true);
-            }
-            else
-            {
-                var wait = Stopwatch.StartNew();
-                while (handles.Values.Any(h => WindowsContainmentNative.WaitForSingleObject(h, 0) != 0) && wait.Elapsed < TimeSpan.FromSeconds(3))
-                    await Task.Delay(10);
-            }
-            bool observedExited = handles.Values.All(h => WindowsContainmentNative.WaitForSingleObject(h, 0) == 0);
-            int forcedCleanup = 0;
-            if (!observedExited)
-            {
-                foreach (var pair in handles.Where(p => WindowsContainmentNative.WaitForSingleObject(p.Value, 0) != 0))
-                {
-                    WindowsContainmentNative.TerminateObservedInertProcess(pair.Value, package.ExecutablePath, pair.Key.CreationTime);
-                    forcedCleanup++;
-                }
-                foreach (var handle in handles.Values) WindowsContainmentNative.WaitForSingleObject(handle, 3000);
-            }
-            ContainmentOwnerResult? result = null;
-            string resultPath = Path.Combine(ownerDirectory, "result.json");
-            if (File.Exists(resultPath)) result = JsonSerializer.Deserialize<ContainmentOwnerResult>(File.ReadAllBytes(resultPath), ObservationJson);
-            int peerCount = 0;
-            string completePhase = Path.Combine(ownerDirectory, "before-native-permit.json");
-            if (File.Exists(completePhase)) peerCount = ReadPhase(completePhase).Children.Length;
-            bool expected = deathCase ? boundaryObserved && selectedPhase is not null && observedExited &&
-                ParentDeathOracle.ConfirmsPostKill(selectedPhase, before, after, killAt, killReturnedAt, Stopwatch.Frequency,
-                    killed, latchBefore, latchAfter, forcedCleanup != 0) :
-                ContainmentCaseOracle.Expected(fault, result, observedExited, forcedCleanup != 0, peerCount,
-                    File.Exists(Path.Combine(ownerDirectory, "incompatible-host-job-ready.json")));
-            string disposition = fault is ContainmentCase.ParentDeathDuringCreation or ContainmentCase.ParentDeathAfterCreation ? "INDETERMINATE_KERNEL_BOUNDARY" :
-                expected ? "PASS_OBSERVED_SCOPE_ONLY" : "FAIL_OR_INCOMPLETE_OBSERVATION";
-            Write(output, "observation", new { Case = fault.ToString(), Source = args[3], ManifestSha256 = args[2], Disposition = disposition,
-                WindowsBuild = Environment.OSVersion.VersionString, Owner = ownerIdentity, SelectedCheckpoint = selectedPhase,
-                BeforeOwnerKill = before, AfterOwnerKill = after, OwnerKillInjected = killed, KillRequestTimestamp = killAt, KillCallReturnedTimestamp = killReturnedAt, TerminationLatchBefore = latchBefore,
-                TerminationLatchAfter = latchAfter, BoundaryObserved = boundaryObserved, RetainedProcessesExited = observedExited,
-                JobHandleHeldByObserver = false, ForcedOwnedProcessCleanup = forcedCleanup, OwnerResult = result,
-                Milliseconds = elapsed.ElapsedMilliseconds, NativeAudioQualified = false });
-            return disposition == "PASS_OBSERVED_SCOPE_ONLY" ? 0 : 4;
+                after = Sample();
+                exits = handles.Select(pair => ProcessAccountingCollector.ObserveExit(pair.Key, pair.Value, package.ExecutablePath)).ToArray();
+                if (after.All(row => row.State == ProcessWaitState.Exited) && exits.All(row => row.Reason == AccountingReason.None) &&
+                    WindowsContainmentNative.WaitForSingleObject(ownerHandle, 0) == 0) break;
+                if (Stopwatch.GetElapsedTime(killAt) >= TimeSpan.FromSeconds(3)) break;
+                await Task.Delay(1);
+            } while (true);
         }
-        finally
-        {
-            if (!owner.HasExited) { owner.Kill(false); await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
-            foreach (var handle in handles.Values) handle.Dispose();
-        }
+        return new(binding, point, snapshots, coverage, launch, descendant, before, after, exits, killAt, returnedAt,
+            Stopwatch.Frequency, latchBefore, latch.Read(), ownerAlive, killed,
+            WindowsContainmentNative.WaitForSingleObject(ownerHandle, 0) == 0, false, false, 0);
     }
 
     private static void Write(string directory, string name, object value)

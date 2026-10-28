@@ -1,5 +1,11 @@
 # P03 R05 inert package — SOURCE/PACKAGE REVIEW CANDIDATE
 
+## WP-002 current candidate
+
+Manifest v9 adds retained two-role accounting and instrumented parent-death scopes. See the
+[exact current WP-002 contract](P03-WP002-RETAINED-TREE.md). The historical sections below keep
+their exact-source meanings and grant no native acceptance or execution to this new candidate.
+
 Current unexecuted manifestv6/root-protocol candidate: [active seven-case contract](P03-ROOT-PROTOCOL.md). Existing v5/three-case descriptions below retain their historical scope; they do not limit the new explicit ten-policy candidate or grant execution authority.
 
 ## Current Cancellation/Deadline implementation candidate

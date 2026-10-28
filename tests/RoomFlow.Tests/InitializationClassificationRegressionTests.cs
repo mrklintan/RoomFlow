@@ -167,7 +167,7 @@ public sealed class InitializationClassificationRegressionTests
     [Fact]
     public void FrozenVersionSevenPolicyAndAbsentDescriptorCannotAcquireNewAcceptance()
     {
-        Assert.Equal(8, ContainmentCasePolicy.ManifestVersion);
+        Assert.Equal(9, ContainmentCasePolicy.ManifestVersion);
         foreach (var value in new[] { ContainmentCase.AttributeFailure, ContainmentCase.InheritanceFailure,
             ContainmentCase.CreateFailure, ContainmentCase.ContainmentFailure })
         {
