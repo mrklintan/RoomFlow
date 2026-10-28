@@ -33,7 +33,7 @@ if($ApprovedDeadlinePaths){
 }
 try {
  $state.status='running';Save-Receipt
- $promptText|& $exe @arguments 1> $state.log 2> (Join-Path $job 'stderr.log')
+ $promptText|& $exe @arguments 2> (Join-Path $job 'stderr.log') | Tee-Object -FilePath $state.log
  $state.exitCode=$LASTEXITCODE
  $state.status=if(Test-Path -LiteralPath $handoff){'handoff_ready'}elseif($LASTEXITCODE -eq 0){'completed_missing_handoff'}else{'failed'}
 } catch {
