@@ -15,7 +15,7 @@ $job=Join-Path $root ('artifacts\ai\'+$WorkId+'\'+$Role)
 [IO.Directory]::CreateDirectory($job)|Out-Null
 $receipt=Join-Path $job 'dispatch.json'
 if(Test-Path -LiteralPath $receipt){throw 'Existing worker dispatch: inspect its state before any restart'}
-$handoff=Join-Path $ai ('handoff\'+$WorkId+'-'+$Role+'.md')
+$handoff=Join-Path $ai ('handoff\'+$WorkId+'-'+$(if($Role -eq 'reviewer'){'review'}else{'coder'})+'.md')
 if(Test-Path -LiteralPath $handoff){throw 'Existing handoff must be reconciled, never silently overwritten on restart'}
 $state=[ordered]@{workId=$WorkId;role=$Role;requestedModel=$Model;requestedEffort=$Effort;runtimeModel=$null;runtimeEffort=$null;pid=$PID;startedUtc=[DateTime]::UtcNow.ToString('o');status='starting';exitCode=$null;handoff=$handoff;log=(Join-Path $job 'events.jsonl');lastMessage=(Join-Path $job 'last-message.txt')}
 function Save-Receipt { $state|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $receipt -Encoding UTF8 }

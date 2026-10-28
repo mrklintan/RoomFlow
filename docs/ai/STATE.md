@@ -18,17 +18,17 @@ Models: roles/models.md; HARD effort cap high, reserved for largest/most complex
 Normal work medium; mechanical work low; no xhigh/max/ultra or automatic model escalation beyond high.
 One project conductor; fresh coder/reviewer per WP, no coder context passed to reviewer.
 One WP branch/PR; preserve existing PR4 as legacy transition exception, never duplicate it.
-WP-001: fresh reviewer Sol/medium dispatch prepared; current phase R02 pre-use review only, no native execution.
+WP-001: fresh reviewer Sol/medium dispatched; launcher PID 20672; current phase R02 pre-use review only, no native execution.
 Old role chats idle: coder 01a17e2e-9937-7560-be4f-8f7b1ab76694; reviewer 01a17e2f-1fef-7c12-8de0-f5a2e5e38644.
 Their last reports are preserved; do not restart old assignments alongside new workers.
 Native once-only scopes remain consumed; no retries inferred from a new workflow/session.
 Runtime limits, private evidence and exact native prerequisites: roles/safety.md and assigned WP.
 Music/raw LAN IDs/secrets stay local; never add them or original private archives to Git.
 All role returns use handoff files; conductor reads them directly, no cross-chat send permission dependency.
-15-minute watchdog checks status and handoff freshness; no duplicate dispatch to active workers.
+Active automation roomflow-watchdog checks every 15 minutes: status and handoff freshness; no duplicate dispatch to active workers.
 Credit observation 2026-10-28: 123.75402 account-wide credits, weekly window fully used; not a WP estimate.
 Conductor session keeps current settings; worker model/effort explicit per dispatch, no pre-test.
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
 
-Worker receipt: artifacts/ai/WP-001/reviewer/dispatch.json; handoff: handoff/WP-001-review.md.
+Worker receipt: artifacts/ai/WP-001/reviewer/dispatch.json; canonical handoff: handoff/WP-001-review.md; initial launcher receipt names reviewer.md, reconcile both.
