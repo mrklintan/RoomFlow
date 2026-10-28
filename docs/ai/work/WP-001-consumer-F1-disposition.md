@@ -1,5 +1,5 @@
 # Diagnostic consumer F1 correction disposition
-Status: PREPARED for Michael decision. Current pre-use verdict CHANGES_REQUIRED; consumer remains HELD, no native authority.
+Status: Michael2026-10-28 declined F1 correction because this is his own private/single-user use. F1 remains factual, ACCEPTED RISK for this exact local diagnostic consumer only.
 Independent report handoff/WP-001-review-diagnostic-consumer.md; reviewer own-results.json and extracted production fragment reproduce F1.
 Finding F1: Consumer.ps1 lines62/77 checks Control absent, but Directory.CreateDirectory silently accepts a collided existing directory.
 Then stdout redirection at88 could overwrite an existing stdout.log in that unowned directory; finally/result writing also assumes ownership.
@@ -14,3 +14,5 @@ Reviewer independently reruns the collision plus remaining full positive/synchro
 New exact consumer/core/index hashes and independent approval mandatory before final conductor authority. Old candidate/failed review preserved.
 No native consumer/token/EXE/observer/helper/Job/audio/LAN launch, existing scope renewal, production source fix, package rebuild, push/merge or security changes.
 If another substantive finding remains, stop and consolidate; no inferred extra loop. Model Sol medium, hard cap high.
+
+Latest direct user disposition takes precedence over the proposed correction above: DO NOT implement F1 fix or claim it resolved. Resume SAME pending review of unchanged artifacts and finish other controls. Keep initial absent checks, serial single-executor use, reservation/consumption, full pins/oracles/budgets and original evidence preservation. No broad waiver of app/data/security/cleanup gates or unrelated findings; no native execution during review.
