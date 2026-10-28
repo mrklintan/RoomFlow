@@ -126,7 +126,8 @@ VERDICTS = frozenset((
 def outcome(ai, receipt):
     """Only a bounded report created during this exact receipt can supply a verdict."""
     work, role, phase = (receipt.get(k) for k in ("workId", "role", "phase"))
-    if (receipt.get("status") != "handoff_ready" or receipt.get("exitCode") != 0
+    exit_code = receipt.get("exitCode")
+    if (receipt.get("status") != "handoff_ready" or type(exit_code) is not int or exit_code != 0
             or not isinstance(work, str) or not re.fullmatch(r"WP-\d{3}", work)
             or role not in ("coder", "reviewer") or not isinstance(phase, str)
             or not re.fullmatch(r"[a-z][a-z0-9-]*", phase)):
@@ -144,7 +145,11 @@ def outcome(ai, receipt):
         lines = expected.read_text(encoding="utf-8-sig").splitlines()
         if not 1 <= len(lines) <= 40:
             return None
-        statuses = [re.fullmatch(r"Status: ([A-Z][A-Z_]*)(?:[ \t]+-.*)?", line) for line in lines if line.startswith("Status:")]
+        # Both historical labels are supported, but even equal duplicate fields
+        # are ambiguous. Detect malformed label forms too; never fall back to
+        # another valid field when a report contains one of these forms.
+        statuses = [re.fullmatch(r"(?:Status|Verdict): ([A-Z][A-Z_]*)(?:[ \t]+-.*)?", line)
+                    for line in lines if re.match(r"[ \t]*(?:Status|Verdict)\b", line, re.I)]
         if len(statuses) != 1 or statuses[0] is None:
             return None
         verdict = statuses[0].group(1)

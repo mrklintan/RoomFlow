@@ -49,9 +49,12 @@ server above when only the dashboard should be accessible. Neither mode uses fil
 Sources: PLAN.md package table; assigned WP checkbox/round metadata; ignored
 artifacts/ai/**/dispatch.json, adjacent events.jsonl and the exact receipt-bound phase handoff.
 No coder reasoning or transcript text is sent to the browser. Only typed, whitelisted
-job facts and a recognized Status verdict are exported. The handoff must match the receipt
-work/role/phase path, contain one recognized Status line within 40 lines, and have been
-modified between the successful receipt start and finish. Missing, stale, malformed or
+job facts and a recognized verdict are exported. The handoff must match the receipt
+work/role/phase path, contain exactly one canonical `Status: VALUE` or `Verdict: VALUE`
+line within 40 lines, and have been modified between the successful receipt start and finish.
+An optional ` - explanation` suffix stays local. Duplicate fields (including equal values
+or mixed labels) and malformed label forms are rejected. The receipt exitCode must be
+a JSON integer exactly zero; booleans and floating-point zero are invalid. Missing, stale, malformed or
 unverified reports remain unknown; completion-line messages never supply a verdict. Job status/CLI exit is not acceptance.
 Round metadata is extracted from assigned WP text and may be unknown; five rounds is the current limit.
 Checkbox progress counts only explicitly recorded checkmarks; no tests are rerun to measure it.

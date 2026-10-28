@@ -95,13 +95,42 @@ class RegressionTests(unittest.TestCase):
                 os.utime(report, (instant, instant))
             (report.parent / "last-message.txt").write_text("done, see handoff")
             for verdict in module.VERDICTS:
-                save("# Review\nStatus: " + verdict + "\nPrivate narrative must stay local")
-                self.assertEqual(module.outcome(ai, receipt), verdict)
+                for label in ("Status", "Verdict"):
+                    for suffix in ("", " - Private explanation stays local"):
+                        with self.subTest(label=label, verdict=verdict, suffix=suffix):
+                            save("# Review\n" + label + ": " + verdict + suffix + "\nPrivate narrative must stay local")
+                            self.assertEqual(module.outcome(ai, receipt), verdict)
             for text in ("APPROVED_WORKFLOW_SOURCE", "Status: INVENTED", "Status: BLOCKED\nStatus: CHANGES_REQUIRED",
-                         "Status: APPROVED_WORKFLOW_SOURCE extra", "Status: BLOCKED\n" * 41):
+                         "Status: APPROVED_WORKFLOW_SOURCE extra", "Status: BLOCKED\n" * 41,
+                         "Verdict: INVENTED", "Verdict: BLOCKED trailing", "Verdict:"):
                 save(text)
                 self.assertIsNone(module.outcome(ai, receipt))
+            # One field only, even if two labels/values agree. Malformed fields
+            # cannot be hidden alongside an otherwise valid approval.
+            for first in ("Status", "Verdict"):
+                for second in ("Status", "Verdict"):
+                    for value in ("APPROVED_WORKFLOW_SOURCE", "CHANGES_REQUIRED"):
+                        with self.subTest(first=first, second=second, value=value):
+                            save(first + ": APPROVED_WORKFLOW_SOURCE\n" + second + ": " + value)
+                            self.assertIsNone(module.outcome(ai, receipt))
+                for malformed in ("Status:", "Verdict:", "Status: UNKNOWN", "Verdict: UNKNOWN",
+                                  "Status : BLOCKED", "Verdict : BLOCKED", "status: BLOCKED",
+                                  "verdict: BLOCKED", " Status: BLOCKED", "\tVerdict: BLOCKED",
+                                  "Status: BLOCKED trailing", "Verdict: BLOCKED trailing",
+                                  "Status=BLOCKED", "Verdict=BLOCKED"):
+                    with self.subTest(first=first, malformed=malformed):
+                        save(first + ": APPROVED_WORKFLOW_SOURCE\n" + malformed)
+                        self.assertIsNone(module.outcome(ai, receipt))
             save("Status: APPROVED_WORKFLOW_SOURCE")
+            for value in (None, "0", "", False, True, 0.0, -0.0, 0.5, 1.0, -1, 1, [], {}):
+                with self.subTest(exitCode=value):
+                    # Round-trip through JSON to exercise actual receipt types.
+                    changed = json.loads(json.dumps(dict(receipt, exitCode=value)))
+                    self.assertIsNone(module.outcome(ai, changed))
+            self.assertEqual(module.outcome(ai, json.loads(json.dumps(receipt))), "APPROVED_WORKFLOW_SOURCE")
+            missing_exit = dict(receipt)
+            del missing_exit["exitCode"]
+            self.assertIsNone(module.outcome(ai, missing_exit))
             for change in ({"handoff": str(report.parent / "other.md")}, {"phase": "../escape"},
                            {"status": "running"}, {"exitCode": 1}, {"role": "other"},
                            {"startedUtc": "2026-10-29T00:00:00Z"}, {"finishedUtc": None},
@@ -168,7 +197,7 @@ class RegressionTests(unittest.TestCase):
             job = root / "artifacts/ai/fixture"
             job.mkdir(parents=True)
             report = ai / "handoff/WP-000-review-fixture.md"
-            report.write_text("Status: APPROVED_WORKFLOW_PUBLICATION_SCOPE\nPrivate fixture narrative")
+            report.write_text("Verdict: APPROVED_WORKFLOW_PUBLICATION_SCOPE - Private explanation\nPrivate fixture narrative")
             instant = dt.datetime.now(dt.timezone.utc)
             receipt = {"workId": "WP-000", "role": "reviewer", "phase": "fixture",
                        "status": "handoff_ready", "exitCode": 0, "handoff": str(report),
@@ -180,6 +209,7 @@ class RegressionTests(unittest.TestCase):
             data = module.publish(ai)
             self.assertEqual(data["jobs"][0]["outcome"], "APPROVED_WORKFLOW_PUBLICATION_SCOPE")
             self.assertNotIn("Private fixture narrative", json.dumps(data))
+            self.assertNotIn("Private explanation", json.dumps(data))
             self.assertIsNone(data["jobs"][0]["tokens"])
 
 
