@@ -35,3 +35,4 @@ Safety roles/safety.md; design DESIGN.md; sequence PLAN.md; workflow adr/0011-pr
 Private use only; English code/UI; secrets/music/raw LAN IDs/private originals stay local and out of Git/packages.
 Legacy governance archived C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; do not read without Michael's instruction.
 Dashboard http://127.0.0.1:8765/dashboard/; local server receipt artifacts/ai/dashboard/server.json; no AI calls from dashboard.
+Michael: play ONE short local system alert when requesting a new concrete approval; no repeat while pending, no product/audio-test authority.

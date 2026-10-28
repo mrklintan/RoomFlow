@@ -38,3 +38,5 @@ This is the real WP dispatch, not a model pre-test. The first WP-001 reviewer us
 Michael requested visible worker terminals on 2026-10-28. NEXT launches use Start-Process -WindowStyle Normal (no hidden window); worker stdout is shown and logged. Do not restart an active worker for visibility. Conductor reads receipt/handoff routinely.
 
 Michael 2026-10-28: future worker terminals remain visible but MUST omit -NoExit. Close automatically after launcher finishes; preserve file logs/receipt/handoff. Do not append exit to worker prompts. Completed older idle terminal windows can be closed safely.
+
+Michael2026-10-28: when a NEW concrete approval/action is required from Michael, play one short local Windows system alert with System.Media.SystemSounds.Exclamation.Play(). Do not beep on every unchanged watchdog tick or retry repeatedly. Report only that playback was requested unless Michael confirms hearing it. This permission is only for approval notifications, never product/music/native audio qualification.
