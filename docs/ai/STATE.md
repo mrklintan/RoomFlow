@@ -26,7 +26,7 @@ Runtime limits, private evidence and exact native prerequisites: roles/safety.md
 Music/raw LAN IDs/secrets stay local; never add them or original private archives to Git.
 All role returns use handoff files; conductor reads them directly, no cross-chat send permission dependency.
 Active automation roomflow-watchdog checks every 15 minutes: status and handoff freshness; no duplicate dispatch to active workers.
-Credit observation 2026-10-28: 123.75402 account-wide credits, weekly window fully used; not a WP estimate.
+Usage refreshed2026-10-28: ordinaryUsageAllowed=true, usedPercent1, purchased credits0. Prior worker stopped at usage limit.
 Conductor session keeps current settings; worker model/effort explicit per dispatch, no pre-test.
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
@@ -35,3 +35,5 @@ Active receipt: artifacts/ai/WP-001/reviewer-actual-result/dispatch.json; handof
 Michael: future worker launches visible (-WindowStyle Normal), WITHOUT -NoExit; auto-close on completion, keep logs; do not restart active worker.
 
 Final recovery authority: artifacts/ai/WP-001/conductor/Recovery.Authorization.FINAL.json SHA256=5670F76F15123B8E4B3706052CBCD50A0AD169400EF14B55560EB9092ED3E36C; not executed by conductor.
+
+Actual-result reviewer: single context-safe restart after usage-stop; original failure preserved; no native retry. No second automatic restart.
