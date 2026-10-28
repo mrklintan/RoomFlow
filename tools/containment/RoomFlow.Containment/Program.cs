@@ -209,25 +209,33 @@ internal static class Program
         AccountingBinding? binding = null;
         ObserverTerminalReceipt? terminal = null;
         int next = 0; bool failed = false, forcedOwnerCleanup = false;
+        var diagnostics = new ObserverDiagnostics();
         var elapsed = Stopwatch.StartNew();
         try
         {
             while (!owner.HasExited && elapsed.Elapsed < TimeSpan.FromSeconds(35))
             {
+                diagnostics.Mark(ObserverStage.Poll);
                 string bindingPath = Path.Combine(ownerDirectory, "accounting-start.json");
                 if (binding is null && File.Exists(bindingPath))
                 {
+                    diagnostics.Mark(ObserverStage.BindingRead);
                     binding = AccountingFiles.Read<AccountingBinding>(bindingPath);
+                    diagnostics.Mark(ObserverStage.BindingValidation);
                     if (binding.Schema != ProcessAccountingContract.Schema || binding.Request != request || binding.Owner != ownerIdentity || binding.JobGeneration == Guid.Empty)
                         throw new InvalidDataException("Observer accounting binding rejected.");
                 }
                 string snapshotPath = Path.Combine(ownerDirectory, $"snapshot-{next:D2}.json");
                 if (binding is not null && terminal is null && File.Exists(snapshotPath))
                 {
+                    diagnostics.Mark(ObserverStage.SnapshotValidation);
                     if (next >= ProcessAccountingContract.MaxSnapshots - 1) throw new InvalidDataException("Observer snapshot capacity rejected.");
+                    diagnostics.Mark(ObserverStage.SnapshotRead);
                     var snapshot = AccountingFiles.Read<JobSnapshot>(snapshotPath);
+                    diagnostics.Mark(ObserverStage.SnapshotValidation);
                     if (snapshot.Binding != binding || snapshot.Sequence != next || snapshot.Members.Length > 4 || snapshot.Ledger.Length > 4)
                         throw new InvalidDataException("Observer snapshot binding rejected.");
+                    diagnostics.Mark(ObserverStage.CoverageCollection);
                     var rows = new List<ObserverCoverage>();
                     foreach (var target in snapshot.Members)
                     {
@@ -272,14 +280,18 @@ internal static class Program
                         rows.Add(new(target, actual, image, imageStatus, hash, wait, Stopwatch.GetTimestamp(), reason, nativeError, parent));
                     }
                     var receipt = new CoverageReceipt(binding, next, rows.ToArray(), handles.Keys.ToArray(), rows.Count(row => row.Reason != AccountingReason.None), Stopwatch.GetTimestamp());
+                    diagnostics.Mark(ObserverStage.CoverageWrite);
                     coverage.Add(receipt); AccountingFiles.Write(ownerDirectory, $"coverage-{next:D2}", receipt); next++;
                 }
                 string exitsPath = Path.Combine(ownerDirectory, "owner-exits.json");
                 if (binding is not null && terminal is null && File.Exists(exitsPath))
                 {
+                    diagnostics.Mark(ObserverStage.ExitRead);
                     var exits = AccountingFiles.Read<OwnerExitReceipt>(exitsPath);
+                    diagnostics.Mark(ObserverStage.ExitValidation);
                     if (exits.Binding != binding || exits.Ledger.Length > 4) throw new InvalidDataException("Exit receipt binding rejected.");
                     // Do NOT wait for owner exit: owner is waiting for this terminal release.
+                    diagnostics.Mark(ObserverStage.ExitCollection);
                     var until = Stopwatch.StartNew();
                     ProcessExitEvidence[] rows;
                     do
@@ -291,42 +303,67 @@ internal static class Program
                     } while (true);
                     int omissions = exits.Ledger.Count(row => row.Identity is null || !handles.ContainsKey(row.Identity)) +
                         rows.Count(row => row.Reason != AccountingReason.None);
+                    diagnostics.Mark(ObserverStage.TerminalRelease);
                     foreach (var handle in handles.Values) handle.Dispose(); handles.Clear();
                     long released = Stopwatch.GetTimestamp();
                     terminal = new(binding, rows, omissions, true, released, Stopwatch.GetTimestamp());
+                    diagnostics.Mark(ObserverStage.TerminalWrite);
                     AccountingFiles.Write(ownerDirectory, "observer-terminal", terminal);
                 }
                 await Task.Delay(2);
             }
+            diagnostics.Mark(ObserverStage.OwnerStop);
             if (!owner.HasExited) { forcedOwnerCleanup = true; owner.Kill(false); }
+            diagnostics.Mark(ObserverStage.OwnerWait);
             await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
         }
-        catch (Exception) { failed = true; }
+        catch (Exception error) { failed = true; diagnostics.Capture(error); }
         finally
         {
-            if (!owner.HasExited)
+            await diagnostics.CleanupAsync(ObserverStage.CleanupOwner, async () =>
             {
-                forcedOwnerCleanup = true; owner.Kill(false);
-                await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            }
-            foreach (var handle in handles.Values) handle.Dispose(); handles.Clear();
+                if (!owner.HasExited)
+                {
+                    forcedOwnerCleanup = true; owner.Kill(false);
+                    await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
+            });
+            foreach (var handle in handles.Values)
+                await diagnostics.CleanupAsync(ObserverStage.CleanupHandles, () =>
+                {
+                    handle.Dispose(); return Task.CompletedTask;
+                });
+            handles.Clear();
         }
         ContainmentOwnerResult? result = null;
         string resultPath = Path.Combine(ownerDirectory, "result.json");
-        if (File.Exists(resultPath) && new FileInfo(resultPath).Length <= 262144)
-            result = JsonSerializer.Deserialize<ContainmentOwnerResult>(File.ReadAllBytes(resultPath), ObservationJson);
+        try
+        {
+            diagnostics.Mark(ObserverStage.ResultRead);
+            if (File.Exists(resultPath) && new FileInfo(resultPath).Length <= 262144)
+                result = JsonSerializer.Deserialize<ContainmentOwnerResult>(File.ReadAllBytes(resultPath), ObservationJson);
+        }
+        catch (Exception error) { failed = true; diagnostics.Capture(error); }
         string expectedHash = package.Manifest.Files.Single(file => file.Path == package.Manifest.Executable).Sha256;
         bool exited = terminal is { OmissionCount: 0 } && (ContainmentCasePolicy.IsInitialization(fault) ? terminal.Exits.Length == 0 : terminal.Exits.Length > 0) && terminal.Exits.All(row =>
             row.Wait == ProcessWaitState.Exited && row.ExitQuerySucceeded && row.Reason == AccountingReason.None);
         bool launchRecordMatches = ContainmentCasePolicy.IsInitialization(fault) && result?.Accounting?.Launch is null && !File.Exists(Path.Combine(ownerDirectory, "launch.json"));
         string launchPath = Path.Combine(ownerDirectory, "launch.json");
         if (result?.Accounting?.Launch is not null && File.Exists(launchPath))
-            launchRecordMatches = AccountingFiles.Read<InertLaunchReceipt>(launchPath) == result.Accounting.Launch;
+        {
+            try
+            {
+                diagnostics.Mark(ObserverStage.LaunchRead);
+                launchRecordMatches = AccountingFiles.Read<InertLaunchReceipt>(launchPath) == result.Accounting.Launch;
+            }
+            catch (Exception error) { failed = true; diagnostics.Capture(error); }
+        }
         bool faultRecordsMatch = fault == ContainmentCase.Inspection;
         if (ContainmentCasePolicy.IsBlocked(fault) && result?.Accounting?.BlockedControl is { } trace)
         {
             try
             {
+                diagnostics.Mark(ObserverStage.FaultRead);
                 bool checkpointArmsMatch = true;
                 foreach (string phaseName in new[] { "creation-call-enter", "after-creation", "before-resume", "resumed", "inspection-request" })
                 {
@@ -338,12 +375,13 @@ internal static class Program
                 faultRecordsMatch = checkpointArmsMatch && AccountingFiles.Read<BlockedControlTrace>(Path.Combine(ownerDirectory, "termination-transition.json")) == trace &&
                     AccountingFiles.Read<BlockedHelperEntry>(Path.Combine(ownerDirectory, "helper-fault-entry.json")) == trace.Helper;
             }
-            catch (Exception) { faultRecordsMatch = false; }
+            catch (Exception error) { faultRecordsMatch = false; diagnostics.Capture(error); }
         }
         if (ContainmentCasePolicy.IsProtocol(fault) && result?.Accounting?.ProtocolControl is { } protocol)
         {
             try
             {
+                diagnostics.Mark(ObserverStage.FaultRead);
                 string[] checkpoints = fault == ContainmentCase.ChildCrash ?
                     ["creation-call-enter", "after-creation", "before-resume", "resumed", "inspection-request"] :
                     ["creation-call-enter", "after-creation", "before-resume", "resumed"];
@@ -358,18 +396,20 @@ internal static class Program
                     AccountingFiles.Read<RootFaultEntry>(Path.Combine(ownerDirectory, "protocol-fault-entry.json")) == protocol.Entry &&
                     AccountingFiles.Read<RootFaultObservation>(Path.Combine(ownerDirectory, "protocol-fault-observation.json")) == protocol.Observation;
             }
-            catch (Exception) { faultRecordsMatch = false; }
+            catch (Exception error) { faultRecordsMatch = false; diagnostics.Capture(error); }
         }
         if (ContainmentCasePolicy.IsInitialization(fault) && result?.Accounting?.Initialization is { } init)
         {
             try
             {
+                diagnostics.Mark(ObserverStage.FaultRead);
                 faultRecordsMatch = AccountingFiles.Read<InitializationStart>(Path.Combine(ownerDirectory, "initialization-start.json")) == init.Start &&
                     AccountingFiles.Read<InitializationFault>(Path.Combine(ownerDirectory, "initialization-fault.json")) == init.Fault &&
                     AccountingFiles.Read<InitializationTrace>(Path.Combine(ownerDirectory, "initialization-transition.json")) == init;
             }
-            catch (Exception) { faultRecordsMatch = false; }
+            catch (Exception error) { faultRecordsMatch = false; diagnostics.Capture(error); }
         }
+        failed |= diagnostics.Failed;
         bool expected = faultRecordsMatch && launchRecordMatches && !failed && !forcedOwnerCleanup && result?.Accounting?.Binding == binding &&
             result?.Accounting?.ObserverTerminal?.ReleasedAt == terminal?.ReleasedAt && ContainmentCaseOracle.Expected(fault,
             result, exited, false, 0, false, package.ExecutablePath, expectedHash);
@@ -377,6 +417,7 @@ internal static class Program
         Write(output, "observation", new { Case = fault.ToString(), Source = args[3], ManifestSha256 = args[2], Disposition = disposition,
             WindowsBuild = Environment.OSVersion.VersionString, Owner = ownerIdentity, Coverage = coverage, ObserverTerminal = terminal,
             RetainedProcessesExited = exited, ForcedOwnerCleanup = forcedOwnerCleanup, ObserverFailed = failed,
+            ObserverFailure = diagnostics.PrimaryFailure, ObserverCleanupFailure = diagnostics.CleanupFailure,
             JobHandleHeldByObserver = false, OwnerResult = result, Milliseconds = elapsed.ElapsedMilliseconds, NativeAudioQualified = false });
         return expected ? 0 : 4;
     }
