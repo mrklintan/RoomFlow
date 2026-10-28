@@ -9,7 +9,7 @@ P00/P01/P02 merged. Main remains88b98447b8602ced6c9e280d26689d3d3af1de0a. P03 in
 Private repo mrklintan/RoomFlow confirmed; PR4 OPEN/DRAFT, stage/p03-homepod-stereo -> main.
 Conductor published exact718351f by fast-forward; remote branch and PR head independently read back exact full SHA.
 No main push, forcepush, merge, public release, payload upload or raw evidence publication.
-CURRENT NEXT: consumer APPROVED with accepted F1; Michael supplies fresh ordinary pwsh>=7.6 PID/adminFalse, then exact final one-use authority.
+CURRENT NEXT: Michael executes ONE reviewed diagnostic Consumer in SAME normal pwsh13720/version7.6.7/adminFalse; final authority issued2h.
 CI SUCCESS exact718351f: push40752861685/job123043881106 completed19:18:30Z; PR40752870336/job123043911779 completed19:19:43Z.
 Source review APPROVED_DIAGNOSTIC_SOURCE: handoff/WP-001-review-diagnostic.md SHA7BDDD14C66309E7C233BE3FB20DD01EEE4407CCCDCD5DE2BDDF0B798FB1AC36A.
 Independent measured gain:9 invalid before/after cases0->3 safe fields,31 own controls,25 focused tests; source cycle complete.
@@ -40,4 +40,4 @@ Michael: NEW approval notification = confirmed local approval-alert.wav played T
 Human action consumer-F1-ownership-01 RESOLVED: accepted residual risk for exact candidate. No sound/approval request pending.
 Consumer reviewer COMPLETE/idle thread01a18415-66e3-7171-92b8-fa5341fbdc77/local,cursora4867e45-35fb-4c21-8960-5e193e6ac38b:4. Final report SHA6F22A06B8EDFF707FA3DE6B21FFB361405EE605E001EB4216FFF354F7C0C21A8.
 
-NEW pending action diagnostic718351f-shell-context-01: fresh normal pwsh PID/version/adminFalse. Confirmed double-WAV notification requested once; no repeat while pending.
+Shell action diagnostic718351f-shell-context-01 RESOLVED. Final runtime authority SHA842656273C4C23650FE37DEF0AEC60DB68F0BFBA82E63350BF0746AE902F9EC6 issued for PID13720; wait original result, no automatic retry.
