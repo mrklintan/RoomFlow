@@ -44,3 +44,4 @@ date | WP | role | model | effort | round | outcome
 2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | 5 FINAL | exact recovery gate/core/draft pinned; neutral fresh review dispatched, no native authority
 2026-10-28 | WP-001 | conductor | unchanged | unchanged | 5 complete | recovery gate pre-use approved72 checks; final authority pending exact ordinary shell PID; no AI worker active
 2026-10-28 | WP-001 | conductor | no AI worker | n/a | 5 approved | final one-use recovery authority issued for Michael ordinary PID9128,2h window,SHA256=5670F76F15123B8E4B3706052CBCD50A0AD169400EF14B55560EB9092ED3E36C; awaiting operator result
+2026-10-28 | WP-001 | reviewer | gpt-6.1-sol | medium | actual-result acceptance | FAILED observer4/464ms;15 original refs frozen; no retry or implementation review budget reset
