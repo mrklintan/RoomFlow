@@ -11,7 +11,11 @@ Run `docs/ai/roles/Run-Worker.ps1` with Role, WorkId, Checkout, Model, Effort an
 Checkout is exactly C:\Git\RoomFlow-Workflow; the last CURRENT phase override must name the exact role and phase.
 Earlier CURRENT headings are historical. Conductor updates the neutral CURRENT dispatch before a new role/phase.
 The launcher pins the work-file hash, records requested configuration/PID/log/exit/handoff, and reserves its receipt exclusively.
-It passes --sandbox workspace-write and --approve-for-me explicitly; effort is a quoted TOML string.
+It passes --approve-for-me, which the installed CLI describes as workspace-write with automatic approval review;
+effort is a quoted TOML string. Do not also pass --sandbox: the actual installed CLI rejected that combination
+before AI execution (WP-002 reviewer-native-preuse stderr.log, exit 2). Help lists options but does not validate
+their coexistence. Preserve that failure; argument fixtures are inert checks, not proof of runtime permissions.
+Requested flags do not establish effective runtime configuration; inspect exposed permissions and stop on excess.
 Its only extra writable source roots are WP-000 Workflow-Audit, WP-002 RoomFlow-WP002, and the WP-001
 Diagnostic checkout for diagnostic/package-preuse phases. They must exist and the WP must authorize their use.
 The launcher is an AI dispatch tool, never independent product/native/test authority. No paths supplied by callers.

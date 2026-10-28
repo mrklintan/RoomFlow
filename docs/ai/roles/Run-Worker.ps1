@@ -52,7 +52,8 @@ $state = [ordered]@{
 }
 function Save-Receipt { $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $receipt -Encoding UTF8 }
 $promptText = "You are the $Role for $WorkId. Read $ai\STATE.md first, then $roleFile and $work; execute only its CURRENT phase $Phase. Assigned source checkout: $sourceRoot. Michael approved this file-based workflow, explicit per-task model/effort and reading its listed private local evidence; no pre-test. Do not read archive, old chats or coder narrative/handoff as a reviewer. Save your <=40-line own handoff at exact path $handoff at every real stop (exact phase path overrides generic role naming) and return one completion line. Do not send cross-chat messages. Only the exact CURRENT WP phase and reviewed dispatch may authorize native execution; audio/network remain forbidden. Requested model=$Model effort=$Effort; report actual runtime configuration only if exposed, otherwise unknown. Hard effort cap high."
-$arguments = @('exec','--cd',$root,'--model',$Model,'-c',('model_reasoning_effort="' + $Effort + '"'),'--sandbox','workspace-write','--approve-for-me','--json','--output-last-message',$state.lastMessage)
+# --approve-for-me selects workspace-write plus automatic review; explicit --sandbox conflicts in the installed CLI.
+$arguments = @('exec','--cd',$root,'--model',$Model,'-c',('model_reasoning_effort="' + $Effort + '"'),'--approve-for-me','--json','--output-last-message',$state.lastMessage)
 if ($sourceRoot -ne $root) { $arguments += @('--add-dir',$sourceRoot) }
 $arguments += '-'
 try {
