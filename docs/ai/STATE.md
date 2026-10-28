@@ -9,8 +9,8 @@ P00/P01/P02 merged. Main remains88b98447b8602ced6c9e280d26689d3d3af1de0a. P03 in
 Private repo mrklintan/RoomFlow confirmed; PR4 OPEN/DRAFT, stage/p03-homepod-stereo -> main.
 Conductor published exact718351f by fast-forward; remote branch and PR head independently read back exact full SHA.
 No main push, forcepush, merge, public release, payload upload or raw evidence publication.
-CURRENT NEXT: wait current exact718351f CI, then disposition fresh held consumer/dispatch scope; no native authority.
-CI IN_PROGRESS: push40752861685/job123043881106; PR40752870336/job123043911779. No success claim yet.
+CURRENT NEXT: Michael decides proposed ONE new diagnostic observation scope, work/WP-001-next-diagnostic-scope.md; old native scope stays consumed.
+CI SUCCESS exact718351f: push40752861685/job123043881106 completed19:18:30Z; PR40752870336/job123043911779 completed19:19:43Z.
 Source review APPROVED_DIAGNOSTIC_SOURCE: handoff/WP-001-review-diagnostic.md SHA7BDDD14C66309E7C233BE3FB20DD01EEE4407CCCDCD5DE2BDDF0B798FB1AC36A.
 Independent measured gain:9 invalid before/after cases0->3 safe fields,31 own controls,25 focused tests; source cycle complete.
 Package APPROVED_PACKAGE_PREUSE: handoff/WP-001-review-package-preuse.md SHAB6B31FAB4C82E9D4B793C9D4F852D1694395768B0A92655C8E2A64F63D4E0E93.
