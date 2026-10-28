@@ -10,7 +10,7 @@ Published product head e4db9c2 has accepted source/package review and green mana
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
 Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
-Next: Michael supplies PID and non-admin proof from ordinary pwsh; conductor then pins final authority to that SAME shell.
+Next: Michael invokes reviewed recovery gate IN SAME ordinary pwsh PID9128 using issued exact command; authority expires after2h.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
 Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
@@ -33,3 +33,5 @@ Never read archive/ without Michael's explicit instruction.
 
 Reviewer finished: artifacts/ai/WP-001/reviewer/dispatch.json; approved handoff/WP-001-review.md. No AI worker needed while waiting for shell context.
 Michael: future worker launches visible (-WindowStyle Normal), WITHOUT -NoExit; auto-close on completion, keep logs; do not restart active worker.
+
+Final recovery authority: artifacts/ai/WP-001/conductor/Recovery.Authorization.FINAL.json SHA256=5670F76F15123B8E4B3706052CBCD50A0AD169400EF14B55560EB9092ED3E36C; not executed by conductor.
