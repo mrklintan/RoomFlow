@@ -18,8 +18,9 @@ public static class WindowsInertDescendant
     public static async Task CreateAsync(string image, string directory, AccountingBinding binding,
         InertProcessIdentity root, string hash, CancellationToken token)
     {
+        long bootstrapStartedAt = Stopwatch.GetTimestamp();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
-        budget.CancelAfter(TimeSpan.FromSeconds(1));
+        budget.CancelAfter(TimeSpan.FromMilliseconds(RetainedTreeContract.BootstrapBudgetMilliseconds));
         using var parent = OpenProcess(QueryAndSynchronize, true, (uint)Environment.ProcessId); Valid(parent);
         if (new InertProcessIdentity((int)GetProcessId(parent), CreationTime(parent)) != root ||
             WaitForSingleObject(parent, 0) != 258) throw new InvalidDataException("Descendant parent changed.");
@@ -89,7 +90,8 @@ public static class WindowsInertDescendant
                         throw new InvalidDataException("Descendant reply rejected.");
                 }
                 receipt = new(binding, root, leaf, image, hash, RetainedTreeContract.LeafCreationFlags, 1, true, true, true, 0,
-                    started, returned, retained, resumed, Stopwatch.GetTimestamp(), (HelperMilestone)127, false, 0);
+                    started, returned, retained, resumed, Stopwatch.GetTimestamp(), (HelperMilestone)127, false, 0,
+                    bootstrapStartedAt, Stopwatch.Frequency, RetainedTreeContract.BootstrapBudgetMilliseconds);
             }
             finally
             {
@@ -101,7 +103,11 @@ public static class WindowsInertDescendant
             }
             // Failure propagates to the root/owner and its existing bounded whole-Job cleanup.
             if (receipt is null) throw new InvalidDataException("Descendant receipt missing.");
-            AccountingFiles.Write(directory, "descendant", receipt with { RootProcessReferencesReleased = true, ReferencesReleasedAt = Stopwatch.GetTimestamp() });
+            var completed = receipt with { RootProcessReferencesReleased = true, ReferencesReleasedAt = Stopwatch.GetTimestamp() };
+            budget.Token.ThrowIfCancellationRequested();
+            if (!RetainedTreeContract.WithinBootstrapBudget(bootstrapStartedAt, Stopwatch.GetTimestamp(),
+                Stopwatch.Frequency, completed.BudgetMilliseconds)) throw new TimeoutException("Descendant bootstrap exceeded its original budget.");
+            AccountingFiles.Write(directory, "descendant", completed);
         }
     }
 

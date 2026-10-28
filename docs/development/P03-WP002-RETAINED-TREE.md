@@ -66,6 +66,14 @@ exchange is bounded to1s inside the original20s work deadline; leaf maximum life
 Root closes its leaf process/thread references before publishing the authenticated receipt.
 Failures propagate to existing bounded owner cleanup, without leaf launch retry.
 
+The required descendant receipt records the original bootstrap start (before setup), monotonic
+frequency and fixed1000ms budget. Both the producer's final success check after reference cleanup
+and the shared oracle enforce that original budget; cooperative cancellation alone cannot qualify
+a late authentication/cleanup. Receipt frequency must agree with every original Job snapshot.
+All root-only snapshot and coverage timestamps must precede bootstrap start, and authentication
+and root reference release must precede every two-role snapshot. Thus an already-created leaf
+cannot vanish behind a root-only phase label, including at the acknowledged pre-Inspect boundary.
+
 Only that bound creation/authentication receipt permits `InertDescendant`, never matching image
 or count alone. Complete owner Job snapshots and independent retained observer coverage require
 0 members at baseline, 1 root through pre-inspect, then exactly2 reviewed roles at post-inspect
@@ -74,6 +82,12 @@ vanished, inaccessible, dead, substituted or omitted members cannot qualify. Unk
 not opened or hashed. All normal cleanup exit sets and final lifetime totals must equal both
 identities. Exit codes must be0x504F33. Empty Job, bounded IPC drain, process/thread release,
 observer release, final accounting and Job/resource closure keep their original measured order.
+Each role's owner exit query follows its latest original live snapshot/coverage and retained
+creation/authentication evidence. Observer exit queries follow that live evidence and the original
+owner exit receipt; final-empty accounting follows observer terminal publication and both releases.
+Owner JSON requires measured WorkMilliseconds/ReapMilliseconds rather than optional zero defaults,
+and its summary exit must agree with the expected retained root exit. These stricter new-source
+checks do not reinterpret historical JSON or qualify the preserved52906f source-bound package.
 
 ## Death admission, observations and limits
 

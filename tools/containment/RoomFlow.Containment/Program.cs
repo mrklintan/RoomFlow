@@ -162,7 +162,7 @@ internal static class Program
                 string wrong = (args[2][0] == '0' ? "1" : "0") + args[2][1..];
                 try { using var invalid = new PinnedContainmentPackage(args[1], wrong, args[3]); }
                 catch (InvalidDataException)
-                { package.Dispose(); Write(output, "result", new ContainmentOwnerResult("PackageRejected", true, false, false, false, 0, FailureReason: HelperRejectionReason.ManifestPinMismatch)); return 0; }
+                { package.Dispose(); Write(output, "result", new ContainmentOwnerResult("PackageRejected", true, false, false, false, 0, 0, 0, FailureReason: HelperRejectionReason.ManifestPinMismatch)); return 0; }
                 package.Dispose(); return 2;
             }
             void Phase(ContainmentCheckpoint checkpoint) => Write(output, checkpoint.Phase, checkpoint with { OwnerStartedAt = ownerStartedAt });

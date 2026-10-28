@@ -5,7 +5,7 @@ using RoomFlow.AirPlay.Helper;
 namespace RoomFlow.AirPlay.Containment;
 
 public sealed record ContainmentOwnerResult(string Outcome, bool Reaped, bool DeadlineExpired,
-    bool QuarantineObserved, bool ParallelReservationRejected, int KillError, long WorkMilliseconds = 0, long ReapMilliseconds = 0,
+    bool QuarantineObserved, bool ParallelReservationRejected, int KillError, long WorkMilliseconds, long ReapMilliseconds,
     string Stage = "", int NativeError = 0, HelperRejectionReason FailureReason = HelperRejectionReason.None,
     HelperMilestone Milestones = HelperMilestone.None, int? ActualHelperExitCode = null,
     int HelperProcessId = 0, long HelperCreationTime = 0, LaunchFault LaunchFault = LaunchFault.None, ProcessAccountingResult? Accounting = null,

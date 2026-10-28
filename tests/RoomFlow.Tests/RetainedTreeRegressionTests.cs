@@ -5,7 +5,7 @@ using RoomFlow.AirPlay.Containment;
 namespace RoomFlow.Tests;
 
 // Synthetic evidence only. Never constructs a native collector, process, Job, pipe or mapping.
-public sealed class RetainedTreeRegressionTests
+public sealed partial class RetainedTreeRegressionTests
 {
     private static readonly InertProcessIdentity Owner = new(10, 100), Root = new(20, 200), Leaf = new(30, 300);
     private const string Image = @"C:\synthetic\RoomFlow.Containment.exe";
@@ -17,7 +17,8 @@ public sealed class RetainedTreeRegressionTests
         leaf ? RelationshipStatus.BoundToRetainedMember : RelationshipStatus.BoundToRetainedOwner,
         leaf ? ProcessRole.InertDescendant : ProcessRole.RootHelper, true, 1000, AccountingReason.None, 0);
     private static InertDescendantReceipt Receipt(AccountingBinding binding) => new(binding, Root, Leaf, Image, Hash,
-        0x0008040c, 1, true, true, true, 0, 1250, 1260, 1270, 1280, 1290, (HelperMilestone)127, true, 1295);
+        0x0008040c, 1, true, true, true, 0, 1350, 1360, 1370, 1380, 1390, (HelperMilestone)127, true, 1395,
+        1330, 1000, 1000);
     private static JobSnapshot Snapshot(AccountingBinding binding, int index, string phase, bool final = false)
     {
         bool tree = ContainmentCasePolicy.HasDescendant(Enum.Parse<ContainmentCase>(binding.Request.Case));

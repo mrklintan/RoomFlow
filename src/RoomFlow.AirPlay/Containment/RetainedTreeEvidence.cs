@@ -6,11 +6,18 @@ public sealed record InertDescendantReceipt(AccountingBinding Binding, InertProc
     InertProcessIdentity Leaf, string Image, string Sha256, uint CreationFlags, int InheritedHandleCount,
     bool InheritedRootOnly, bool AutomaticJobInheritance, bool ApiSucceeded, int NativeError,
     long StartedAt, long ReturnedAt, long RetainedAt, long ResumedAt, long AuthenticatedAt,
-    HelperMilestone Milestones, bool RootProcessReferencesReleased, long ReferencesReleasedAt);
+    HelperMilestone Milestones, bool RootProcessReferencesReleased, long ReferencesReleasedAt,
+    long BootstrapStartedAt, long Frequency, int BudgetMilliseconds);
 
 public static class RetainedTreeContract
 {
     public const uint LeafCreationFlags = InertLaunchContract.CreationFlags;
+    public const int BootstrapBudgetMilliseconds = 1000;
+
+    public static bool WithinBootstrapBudget(long startedAt, long completedAt, long frequency, int budgetMilliseconds) =>
+        startedAt > 0 && completedAt >= startedAt && frequency > 0 && budgetMilliseconds == BootstrapBudgetMilliseconds &&
+        (completedAt - startedAt) / (double)frequency <= budgetMilliseconds / 1000d;
+
     public static bool Valid(InertDescendantReceipt? receipt, AccountingBinding binding,
         InertProcessIdentity root, string image, string hash, long observedAt) => receipt is { } r &&
         ContainmentCasePolicy.ValidRequest(binding.Request) && ContainmentCasePolicy.HasDescendant(Enum.Parse<ContainmentCase>(binding.Request.Case)) &&
@@ -18,11 +25,29 @@ public static class RetainedTreeContract
         r.Leaf.ProcessId != binding.Owner.ProcessId && r.Leaf.CreationTime > root.CreationTime &&
         r.Image == image && r.Sha256 == hash && r.CreationFlags == LeafCreationFlags && r.InheritedHandleCount == 1 &&
         r.InheritedRootOnly && r.AutomaticJobInheritance && r.ApiSucceeded && r.NativeError == 0 &&
-        r.StartedAt > 0 && r.ReturnedAt >= r.StartedAt && r.RetainedAt >= r.ReturnedAt &&
+        r.StartedAt >= r.BootstrapStartedAt && r.ReturnedAt >= r.StartedAt && r.RetainedAt >= r.ReturnedAt &&
         r.ResumedAt >= r.RetainedAt && r.AuthenticatedAt >= r.ResumedAt &&
         r.Milestones == (HelperMilestone.PeerFactsChecked | HelperMilestone.ClientPrefixRead | HelperMilestone.SidVerified |
             HelperMilestone.HelloSent | HelperMilestone.HelloAccepted | HelperMilestone.InspectSent | HelperMilestone.InspectAccepted) &&
-        r.RootProcessReferencesReleased && r.ReferencesReleasedAt >= r.AuthenticatedAt && r.ReferencesReleasedAt <= observedAt;
+        r.RootProcessReferencesReleased && r.ReferencesReleasedAt >= r.AuthenticatedAt && r.ReferencesReleasedAt <= observedAt &&
+        WithinBootstrapBudget(r.BootstrapStartedAt, r.ReferencesReleasedAt, r.Frequency, r.BudgetMilliseconds);
+
+    // Inspect is the only root command that can create a leaf. Its entire bootstrap follows
+    // every root-only snapshot/acknowledgement and completes before any two-role snapshot.
+    public static bool ValidHistory(InertDescendantReceipt? receipt, AccountingBinding binding,
+        InertProcessIdentity root, string image, string hash, JobSnapshot[] snapshots, CoverageReceipt[] coverage)
+    {
+        if (snapshots.Length < 5 || snapshots.Length != coverage.Length ||
+            !Valid(receipt, binding, root, image, hash, snapshots[4].StartedAt)) return false;
+        var r = receipt!;
+        for (int index = 0; index < snapshots.Length; index++)
+        {
+            if (snapshots[index].Frequency != r.Frequency) return false;
+            if (index < 4 && (snapshots[index].EndedAt > r.BootstrapStartedAt || coverage[index].Timestamp > r.BootstrapStartedAt)) return false;
+            if (index >= 4 && snapshots[index].StartedAt < r.ReferencesReleasedAt) return false;
+        }
+        return true;
+    }
 
     public static AccountingReason RoleFailure(ProcessEvidence row, AccountingBinding binding, InertProcessIdentity root,
         InertDescendantReceipt? leaf, string image, string hash, long observedAt)
@@ -57,6 +82,9 @@ public static class InstrumentedDeathOracle
             binding.Request.RunId == Guid.Empty || binding.JobGeneration == Guid.Empty || point.Binding != binding ||
             !Enum.TryParse<ContainmentCase>(binding.Request.Case, out var value) || !ContainmentCasePolicy.IsDeath(value)) return false;
         string[] phases = ContainmentCasePolicy.Phases(value.ToString());
+        if (ContainmentCasePolicy.HasDescendant(value)
+            ? !RetainedTreeContract.ValidHistory(descendant, binding, root, image, hash, snapshots, coverage)
+            : descendant is not null) return false;
         var phase = point.Checkpoint;
         if (phase.Phase != ContainmentCasePolicy.DeathPhase(value) || phase.Owner != binding.Owner ||
             phase.InventoryKind != InventoryKind.CompleteJobSnapshot || point.SnapshotSequence != phases.Length - 1 ||
@@ -69,7 +97,7 @@ public static class InstrumentedDeathOracle
             int count = index == 0 ? 0 : ContainmentCasePolicy.HasDescendant(value) && index >= 4 ? 2 : 1;
             if (s.Binding != binding || s.Phase != phases[index] || s.Sequence != index ||
                 s.Kind != InventoryKind.CompleteJobSnapshot || s.Frequency != snapshots[0].Frequency ||
-                s.EndedAt > phase.Timestamp || (index > 0 && s.StartedAt < snapshots[index - 1].EndedAt) ||
+                s.EndedAt > phase.Timestamp || (index > 0 && s.StartedAt < coverage[index - 1].Timestamp) ||
                 ProcessAccountingOracle.SnapshotFailure(s) != AccountingReason.None || s.Members.Length != count || s.Ledger.Length != count ||
                 ProcessAccountingOracle.CoverageFailure(s, coverage[index]) != AccountingReason.None) return false;
             if (s.Ledger.Any(row => RetainedTreeContract.RoleFailure(row, binding, root, descendant, image, hash, s.StartedAt) != AccountingReason.None)) return false;
