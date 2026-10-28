@@ -10,7 +10,7 @@ Published product head e4db9c2 has accepted source/package review and green mana
 Actual accepted: four v2 initialization rejections, ordinary Inspection, blocked Cancellation.
 No actual MF/audio/LAN/hardware acceptance; no audible test readiness granted.
 Deadline R02 independently APPROVED_FOR_PREUSE round3; 34 own pure checks, no findings.
-Next: independent FINAL round5 pre-use review of exact R4-1 gate/core/draft; runtime authority still held.
+Next: Michael supplies PID and non-admin proof from ordinary pwsh; conductor then pins final authority to that SAME shell.
 After WP-001: WP-002 retained two-role/descendant/parent-death implementation and qualification.
 Then WP-003 offline MF qualification and earliest real Windows-to-HomePod stereo proof.
 Product goal/design: DESIGN.md; package sequence: PLAN.md; workflow decision: adr/0011-project-workflow.md.
@@ -18,7 +18,7 @@ Models: roles/models.md; HARD effort cap high, reserved for largest/most complex
 Normal work medium; mechanical work low; no xhigh/max/ultra or automatic model escalation beyond high.
 One project conductor; fresh coder/reviewer per WP, no coder context passed to reviewer.
 One WP branch/PR; preserve existing PR4 as legacy transition exception, never duplicate it.
-WP-001: human manual run STOP_PREFLIGHT_NO_LAUNCH (elevated token); control pinned5A19E7A5; native never invoked.
+WP-001: recovery gate APPROVED_FOR_PREUSE_RECOVERY_GATE round5,72 independent checks,no findings; native not run.
 Old role chats idle: coder 01a17e2e-9937-7560-be4f-8f7b1ab76694; reviewer 01a17e2f-1fef-7c12-8de0-f5a2e5e38644.
 Their last reports are preserved; do not restart old assignments alongside new workers.
 Native once-only scopes remain consumed; no retries inferred from a new workflow/session.
@@ -31,5 +31,5 @@ Conductor session keeps current settings; worker model/effort explicit per dispa
 Legacy workflow archived under C:\Git\RoomFlow-Coordination\archive\workflow-v5-20261028; root entries are redirects only.
 Never read archive/ without Michael's explicit instruction.
 
-Active receipt: artifacts/ai/WP-001/reviewer/dispatch.json; final pre-use handoff expected handoff/WP-001-review.md.
+Reviewer finished: artifacts/ai/WP-001/reviewer/dispatch.json; approved handoff/WP-001-review.md. No AI worker needed while waiting for shell context.
 Michael: future worker launches visible (-WindowStyle Normal), WITHOUT -NoExit; auto-close on completion, keep logs; do not restart active worker.
