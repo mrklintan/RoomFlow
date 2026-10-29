@@ -46,6 +46,8 @@ public sealed class ProcessAccountingCollector
     private AccountingPhase _phase, _failurePhase;
     private int _failureNativeError;
     private InertLaunchReceipt? _launch;
+    private InertDescendantReceipt? _descendant;
+    public JobSnapshot? LatestSnapshot => _snapshots.LastOrDefault();
     private BlockedControlTrace? _blockedControl;
     private RootProtocolTrace? _protocolControl;
     private InitializationTrace? _initialization;
@@ -116,7 +118,7 @@ public sealed class ProcessAccountingCollector
             // A raw owner failure already observed before cancellation remains the primary cause.
         }
         catch (Exception) { } // Missing/unreadable acknowledgement is classified below, after owner facts.
-        failure = ProcessAccountingClassification.Work(snapshot, coverage, Root, _package.ExecutablePath, RootFile().Sha256, _phase);
+        failure = ProcessAccountingClassification.Work(snapshot, coverage, Root, _package.ExecutablePath, RootFile().Sha256, _phase, _descendant);
         if (failure is not null) Fail(failure);
         if (_failure != AccountingReason.None) throw Rejection();
     }
@@ -131,6 +133,14 @@ public sealed class ProcessAccountingCollector
 
     private ContainmentFile RootFile() => _package.Manifest.Files.Single(file =>
         string.Equals(file.Path, _package.Manifest.Executable, StringComparison.OrdinalIgnoreCase));
+
+    public void ReadDescendant()
+    {
+        var receipt = AccountingFiles.Read<InertDescendantReceipt>(Path.Combine(_directory, "descendant.json"));
+        if (Root is null || !RetainedTreeContract.Valid(receipt, Binding, Root, _package.ExecutablePath, RootFile().Sha256, Stopwatch.GetTimestamp()))
+            throw new ProcessAccountingRejectedException(new(AccountingReason.WrongRun, AccountingStatus.Incomplete, AccountingPhase.PostInspect));
+        _descendant = receipt;
+    }
 
     private JobSnapshot Capture(string phase, int sequence, InventoryKind kind)
     {
@@ -156,7 +166,8 @@ public sealed class ProcessAccountingCollector
                     try { image = ImagePath(_handles[identity]); } catch (System.ComponentModel.Win32Exception e) { error = e.NativeErrorCode; }
                     bool root = identity == Root;
                     bool local = ProcessAccountingContract.IsLocalImagePath(image);
-                    bool pinned = root && image == _package.ExecutablePath && local;
+                    bool leaf = identity == _descendant?.Leaf;
+                    bool pinned = (root || leaf) && image == _package.ExecutablePath && local;
                     int? parentPid = ParentPidOf(pid);
                     InertProcessIdentity? parentIdentity = parentPid == Binding.Owner.ProcessId ? Binding.Owner :
                         _handles.Keys.SingleOrDefault(member => member.ProcessId == parentPid);
@@ -167,7 +178,7 @@ public sealed class ProcessAccountingCollector
                         pinned ? ImageEvidenceStatus.PinnedLockedPayload : ImageEvidenceStatus.NotReadUnreviewedImage;
                     row = new(pid, identity, true, image, status, pinned ? RootFile().Sha256 : null,
                         pinned ? RootFile().Bytes : null, parentPid, parentIdentity, relation,
-                        root ? ProcessRole.RootHelper : ProcessRole.Unknown, true, Stopwatch.GetTimestamp(),
+                        root ? ProcessRole.RootHelper : leaf ? ProcessRole.InertDescendant : ProcessRole.Unknown, true, Stopwatch.GetTimestamp(),
                         image is null ? AccountingReason.ImageUnavailable : AccountingReason.None, error);
                 }
                 finally { handle?.Dispose(); }
@@ -264,7 +275,7 @@ public sealed class ProcessAccountingCollector
         }
     }
     private ProcessAccountingResult RawResult(AccountingReason reason) => new(Binding, _snapshots.ToArray(), _coverage.ToArray(),
-        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason, _blockedControl, _protocolControl, _initialization);
+        _exits, _terminal, _final, _release, _launch, reason == AccountingReason.None ? AccountingStatus.Complete : Status(reason), reason, _blockedControl, _protocolControl, _initialization, _descendant);
     public ProcessAccountingResult Result()
     {
         var reason = _failure != AccountingReason.None ? _failure : FinalAccountingRejection?.Reason ?? AccountingReason.None;

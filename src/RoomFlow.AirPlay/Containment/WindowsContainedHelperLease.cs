@@ -17,6 +17,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
     private readonly PinnedContainmentPackage _package;
     private readonly ContainmentCase _case;
     private readonly Action<ContainmentCheckpoint> _phase;
+    private readonly long _ownerStartedAt;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ManualResetEventSlim _terminate = new(), _shutdown = new();
     private SafeFileHandle? _job, _process, _thread, _parent;
@@ -69,7 +70,8 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
 
     // Allocation alone has no native side effect. Host reserves before Initialize.
     public WindowsContainedHelperLease(PinnedContainmentPackage package, ContainmentCase fault,
-        Action<ContainmentCheckpoint> phase) { _package = package; _case = fault; _phase = phase; }
+        Action<ContainmentCheckpoint> phase, long ownerStartedAt = 0)
+    { _package = package; _case = fault; _phase = phase; _ownerStartedAt = ownerStartedAt; }
 
     public void Initialize(string evidenceDirectory, CancellationToken caller)
     {
@@ -201,8 +203,6 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                 _accounting.Root = new(ProcessId, ProcessCreationTime);
                 _accounting.CaptureAndCoverAsync("after-creation", Lifetime).GetAwaiter().GetResult();
             }
-            Emit("after-creation", [new(ProcessId, ProcessCreationTime)]);
-            PauseAt(ContainmentCase.ParentDeathAfterCreation);
             Check(IsProcessInJob(_process, _job, out bool inside));
             if (!inside || !string.Equals(ImagePath(_process), _package.ExecutablePath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Created helper identity/containment mismatch.");
@@ -214,8 +214,10 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
                     file.Sha256, _package.Manifest.HelperSubsystem, launch.Arguments, true, 0,
                     creationStartedAt, creationReturnedAt, identityRetainedAt, Stopwatch.GetTimestamp()));
             }
-            Emit("before-resume", [new(ProcessId, ProcessCreationTime)]); PauseAt(ContainmentCase.ParentDeathBeforeResume);
+            Emit("after-creation", [new(ProcessId, ProcessCreationTime)]);
+            PauseAt(ContainmentCase.ParentDeathAfterCreation);
             if (_accounting is not null) _accounting.CaptureAndCoverAsync("before-resume", Lifetime).GetAwaiter().GetResult();
+            Emit("before-resume", [new(ProcessId, ProcessCreationTime)]); PauseAt(ContainmentCase.ParentDeathBeforeResume);
             Stage = "Resume";
             caller.ThrowIfCancellationRequested(); Lifetime.ThrowIfCancellationRequested();
             if (ResumeThread(_thread) == uint.MaxValue) Check(false);
@@ -339,6 +341,7 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
             {
                 if (_accounting is not null)
                 {
+                    if (ContainmentCasePolicy.HasDescendant(_case)) _accounting.ReadDescendant();
                     await _accounting.CaptureAndCoverAsync("post-inspect", linked.Token).ConfigureAwait(false);
                     await _accounting.CaptureAndCoverAsync("pre-stop", linked.Token).ConfigureAwait(false);
                 }
@@ -479,9 +482,16 @@ public sealed class WindowsContainedHelperLease : IContainedHelperLease, IProces
 
     private void Emit(string name, InertProcessIdentity[] children)
     {
-        _phase(new(name, _ownerIdentity ?? throw new InvalidOperationException("Missing owner identity."),
+        var checkpoint = new ContainmentCheckpoint(name, _ownerIdentity ?? throw new InvalidOperationException("Missing owner identity."),
             children, Stopwatch.GetTimestamp(), _armedAt, Interlocked.Read(ref _terminationAt), _terminate.IsSet, DeadlineExpired,
-            PreResumeMembershipVerified: _membershipVerified, JobOwnerHandleNonInheritable: _inheritanceVerified, InheritedParentHandleVerified: _inheritanceVerified));
+            OwnerStartedAt: _ownerStartedAt, PreResumeMembershipVerified: _membershipVerified, JobOwnerHandleNonInheritable: _inheritanceVerified,
+            InheritedParentHandleVerified: _inheritanceVerified, InventoryKind: InventoryKind.CompleteJobSnapshot);
+        _phase(checkpoint);
+        if (ContainmentCasePolicy.IsDeath(_case) && name == ContainmentCasePolicy.DeathPhase(_case))
+        {
+            var snapshot = _accounting?.LatestSnapshot ?? throw new InvalidDataException("Missing death inventory.");
+            AccountingFiles.Write(_evidenceDirectory!, "instrumented-death-point", new InstrumentedDeathPoint(_accounting!.Binding, checkpoint, snapshot.Sequence));
+        }
     }
 
     private InertProcessIdentity[] DescribeJobChildren()

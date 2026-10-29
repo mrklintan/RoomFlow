@@ -27,6 +27,28 @@ public static class InertLaunchContract
         Valid(receipt.Arguments, binding.Owner) && receipt.ApiSucceeded && receipt.NativeError == 0 &&
         receipt.StartedAt > 0 && receipt.ReturnedAt >= receipt.StartedAt && receipt.RetainedAt >= receipt.ReturnedAt &&
         receipt.BeforeResumeAt >= receipt.RetainedAt && receipt.BeforeResumeAt <= beforeResumeSnapshotAt;
+
+    // The owner retains the original identity before collecting any root inventory. Receipt
+    // publication (BeforeResumeAt) follows the acknowledged after-creation snapshot instead.
+    public static bool ValidHistory(InertLaunchReceipt? receipt, JobSnapshot[] snapshots, CoverageReceipt[] coverage)
+    {
+        if (receipt is null || snapshots.Length == 0 || snapshots.Length != coverage.Length) return false;
+        bool observed = false;
+        for (int index = 0; index < snapshots.Length; index++)
+        {
+            var snapshot = snapshots[index]; var covered = coverage[index];
+            var rows = snapshot.Members.Concat(snapshot.Ledger).Where(row => row.Identity == receipt.Root).ToArray();
+            if (rows.Length > 0)
+            {
+                observed = true;
+                if (snapshot.StartedAt < receipt.RetainedAt || rows.Any(row => row.Timestamp < receipt.RetainedAt)) return false;
+            }
+            if (covered.Retained.Contains(receipt.Root) && covered.Timestamp < receipt.RetainedAt) return false;
+            if (covered.Rows.Any(row => (row.ObservedIdentity == receipt.Root || row.Target.Identity == receipt.Root) &&
+                (row.Timestamp < receipt.RetainedAt || row.Target.Timestamp < receipt.RetainedAt))) return false;
+        }
+        return observed;
+    }
 }
 
 public enum AccountingPhase { None, Initialization, Baseline, AfterCreation, BeforeResume, PreInspect, PostInspect, PreStop, Final, ResourceRelease, PostRejection }

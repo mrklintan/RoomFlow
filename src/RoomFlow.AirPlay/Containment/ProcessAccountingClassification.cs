@@ -50,7 +50,7 @@ public static class ProcessAccountingClassification
     }
 
     public static AccountingRejection? Work(JobSnapshot snapshot, CoverageReceipt? coverage,
-        InertProcessIdentity? root, string image, string hash, AccountingPhase phase)
+        InertProcessIdentity? root, string image, string hash, AccountingPhase phase, InertDescendantReceipt? descendant = null)
     {
         // The owner's raw snapshot is produced first; its failure precedes acknowledgement/role failures.
         var failure = Snapshot(snapshot, phase);
@@ -61,7 +61,7 @@ public static class ProcessAccountingClassification
         foreach (var row in snapshot.Ledger.OrderBy(row => row.ObservedPid))
         {
             var reason = root is null ? AccountingReason.UnexpectedMember :
-                ProcessAccountingOracle.RoleFailure(row, root, snapshot.Binding.Owner, image, hash);
+                RetainedTreeContract.RoleFailure(row, snapshot.Binding, root, descendant, image, hash, snapshot.StartedAt);
             if (reason == AccountingReason.None) continue;
             return Cause(reason, phase); // Query-error attribution is performed at the earlier owner boundary.
         }

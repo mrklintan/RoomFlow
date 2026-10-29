@@ -2,7 +2,7 @@ namespace RoomFlow.AirPlay.Containment;
 
 public enum InventoryKind { KnownRootOnly, CompleteJobSnapshot, Unavailable, FinalEmptyJob }
 public enum AccountingStatus { Complete, Incomplete, Fail }
-public enum ProcessRole { RootHelper, Unknown }
+public enum ProcessRole { RootHelper, Unknown, InertDescendant }
 public enum ImageEvidenceStatus { PinnedLockedPayload, NotReadUnreviewedImage, Unavailable, RejectedPath }
 public enum RelationshipStatus { BoundToRetainedOwner, BoundToRetainedMember, Unresolved, Unavailable }
 public enum AccountingReason
@@ -41,7 +41,8 @@ public sealed record ResourceReleaseReceipt(AccountingBinding Binding, bool IpcD
     bool JobClosed, bool OtherResourcesClosed, long Timestamp);
 public sealed record ProcessAccountingResult(AccountingBinding Binding, JobSnapshot[] Snapshots, CoverageReceipt[] Coverage,
     OwnerExitReceipt? OwnerExits, ObserverTerminalReceipt? ObserverTerminal, FinalJobReceipt? FinalJob,
-    ResourceReleaseReceipt? Release, InertLaunchReceipt? Launch, AccountingStatus Status, AccountingReason Reason, BlockedControlTrace? BlockedControl = null, RootProtocolTrace? ProtocolControl = null, InitializationTrace? Initialization = null);
+    ResourceReleaseReceipt? Release, InertLaunchReceipt? Launch, AccountingStatus Status, AccountingReason Reason, BlockedControlTrace? BlockedControl = null, RootProtocolTrace? ProtocolControl = null, InitializationTrace? Initialization = null,
+    InertDescendantReceipt? Descendant = null);
 
 public static class ProcessAccountingContract
 {

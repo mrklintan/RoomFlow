@@ -58,7 +58,7 @@ public sealed class ContainmentReviewRegressionTests
     [Fact]
     public void ReviewerChildCrashWrongCauseCounterexampleCannotPass()
     {
-        var wrong = new ContainmentOwnerResult("Failed", true, false, false, false, 0,
+        var wrong = new ContainmentOwnerResult("Failed", true, false, false, false, 0, 0, 0,
             Stage: "PipePeer", FailureReason: HelperRejectionReason.PeerSidUnavailable,
             ActualHelperExitCode: 0x504f33, HelperProcessId: 20, HelperCreationTime: 200);
         Assert.False(Accepts(ContainmentCase.ChildCrash, wrong));
@@ -111,7 +111,7 @@ public sealed class ContainmentReviewRegressionTests
     [InlineData(ContainmentCase.NestingFailure, "CreateProcess", LaunchFault.RestrictedHostNesting, 5)]
     public void NativeNegativeOracleRejectsUnrelatedErrorOrFaultBoundary(ContainmentCase fault, string stage, LaunchFault installed, int error)
     {
-        var r = new ContainmentOwnerResult("InitializationRejected", true, false, false, false, 0,
+        var r = new ContainmentOwnerResult("InitializationRejected", true, false, false, false, 0, 0, 0,
             Stage: stage, NativeError: error, LaunchFault: installed, FailureReason: fault switch
             {
                 ContainmentCase.AttributeFailure => HelperRejectionReason.UnknownCreationAttributeRejected,

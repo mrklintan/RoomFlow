@@ -38,7 +38,7 @@ public static class ParentDeathOracle
         foreach (var identity in phase.Children)
         {
             var matches = observed.Where(x => x.Identity == identity).ToArray();
-            if (matches.Length != 1 || matches[0].State != ProcessWaitState.Alive || matches[0].Timestamp > now ||
+            if (matches.Length != 1 || matches[0].State != ProcessWaitState.Alive || matches[0].Timestamp <= 0 || matches[0].Timestamp > now ||
                 (now - matches[0].Timestamp) / (double)frequency > .025) return false;
         }
         return true;
