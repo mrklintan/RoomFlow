@@ -107,22 +107,29 @@ public sealed class OfflineMfRegressionTests
     [Fact]
     public void MeasurementsCannotTrustSuccessFlagOverActualFormatChannelOrCountFacts()
     {
-        Dictionary<string,object?> GoodResult()=>new(){["version"]=1,["mode"]="OfflineMf",["source"]=new string('B',40),["codecSucceeded"]=true,
-            ["rate"]=44100,["channels"]=2,["bits"]=16,["asc"]="1210",["inputFrames"]=122880,["accessUnits"]=120,["encodedBytes"]=20000,["decodedFrames"]=123904,
-            ["leftCorrelation"]=.95,["rightCorrelation"]=.94,["crossLeft"]=.05,["crossRight"]=.06,["leftLag"]=2112,["rightLag"]=2112,["candidateCriteriaPassed"]=true,["audioQualified"]=false};
-        var good=JsonSerializer.SerializeToUtf8Bytes(GoodResult());OfflineMfMeasurements.Validate(good,new('B',40),122880);
-        foreach(var change in new(string,object)[]{("rate",48000),("inputFrames",100),("accessUnits",129),("audioQualified",true),("payload","forbidden")})
-        {var bad=GoodResult();bad[change.Item1]=change.Item2;Assert.Throws<InvalidDataException>(()=>OfflineMfMeasurements.Validate(JsonSerializer.SerializeToUtf8Bytes(bad),new('B',40),122880));}
-        foreach(var change in new(string,object)[]{("leftCorrelation",.3),("crossRight",.94),("rightLag",2115),("decodedFrames",100),("candidateCriteriaPassed",false)})
-        {var bad=GoodResult();bad[change.Item1]=change.Item2;Assert.Equal("Metrics",Assert.Throws<OfflineMfCodecException>(()=>OfflineMfMeasurements.Validate(JsonSerializer.SerializeToUtf8Bytes(bad),new('B',40),122880)).Stage);}
-        var duplicate=Encoding.UTF8.GetString(good).Replace("\"version\":1","\"version\":1,\"version\":1",StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(()=>OfflineMfMeasurements.Validate(Encoding.UTF8.GetBytes(duplicate),new('B',40),122880));
+        OfflineMfMeasurements.Validate(OfflineMfReportFixture.Bytes(), new('B', 40), 122880);
+        foreach (var change in new (string, object)[] { ("rate", 48000), ("inputFrames", 100), ("accessUnits", 129), ("payload", "forbidden"),
+            ("encodedFrames", 123905), ("encodedEndTime", 20), ("missingRight", 0), ("leftSupport", 0), ("encoderDrainUnits", 122), ("decoderDrainFrames", 123905) })
+        {
+            var bad = OfflineMfReportFixture.Cycle(1); bad[change.Item1] = change.Item2;
+            var bytes = OfflineMfReportFixture.Bytes(OfflineMfReportFixture.Report(OfflineMfReportFixture.Cycle(0), bad, OfflineMfReportFixture.Cycle(2)));
+            Assert.Throws<InvalidDataException>(() => OfflineMfMeasurements.Validate(bytes, new('B', 40), 122880));
+        }
+        foreach (var change in new (string, object)[] { ("leftCorrelation", .3), ("crossRight", .94), ("candidateCriteriaPassed", false) })
+        {
+            var bad = OfflineMfReportFixture.Cycle(2); bad[change.Item1] = change.Item2;
+            var bytes = OfflineMfReportFixture.Bytes(OfflineMfReportFixture.Report(OfflineMfReportFixture.Cycle(0), OfflineMfReportFixture.Cycle(1), bad));
+            var error = Assert.Throws<OfflineMfCodecException>(() => OfflineMfMeasurements.Validate(bytes, new('B', 40), 122880));
+            Assert.Equal("Metrics", error.Stage); Assert.Equal(2, error.CycleIndex);
+        }
+        var duplicate = Encoding.UTF8.GetString(OfflineMfReportFixture.Bytes()).Replace("\"version\":2", "\"version\":2,\"version\":2", StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => OfflineMfMeasurements.Validate(Encoding.UTF8.GetBytes(duplicate), new('B', 40), 122880));
     }
 
     [Fact]
     public void CodecFailurePreservesActualStageAndHresultWithoutInventingCleanupCause()
     {
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=1,mode="OfflineMf",source=new string('B',40),codecSucceeded=false,errorStage="Decode",hresult=unchecked((int)0xC00D36B4),shutdownHresult=(int?)null,audioQualified=false});
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=2,cycle=0,mode="OfflineMf",source=new string('B',40),codecSucceeded=false,errorStage="Decode",hresult=unchecked((int)0xC00D36B4),shutdownHresult=(int?)null,audioQualified=false});
         var failure=Assert.Throws<OfflineMfCodecException>(()=>OfflineMfMeasurements.Validate(bytes,new('B',40),122880));
         Assert.Equal("Decode",failure.Stage);Assert.Equal(unchecked((int)0xC00D36B4),failure.NativeHresult);
         var bad=Encoding.UTF8.GetString(bytes).Replace("Decode","untrusted",StringComparison.Ordinal);
@@ -158,6 +165,11 @@ public sealed class OfflineMfRegressionTests
     [InlineData("extra")]
     [InlineData("missing")]
     [InlineData("mode")]
+    [InlineData("version")]
+    [InlineData("lifecycles")]
+    [InlineData("input")]
+    [InlineData("duplicate")]
+    [InlineData("duplicate-file")]
     public void ManifestCannotSubstitutePathFileSetOrProtocolLimits(string mutation)
     {
         using var f=new PackageFixture();
@@ -165,6 +177,11 @@ public sealed class OfflineMfRegressionTests
         if(mutation=="extra") File.WriteAllText(Path.Combine(Path.GetDirectoryName(f.Helper)!,"extra.txt"),"extra");
         if(mutation=="missing") File.Delete(f.Helper);
         if(mutation=="mode") f.Change(f.Manifest with{WireFrameBytes=65537});
+        if(mutation=="version") f.Change(f.Manifest with{Version=1});
+        if(mutation=="lifecycles") f.Change(f.Manifest with{Lifecycles=1});
+        if(mutation=="input") f.Change(f.Manifest with{InputSha256=new('0',64)});
+        if(mutation=="duplicate") File.WriteAllText(f.ManifestPath,File.ReadAllText(f.ManifestPath).Replace("\"Version\":2","\"Version\":2,\"Version\":2",StringComparison.Ordinal));
+        if(mutation=="duplicate-file") File.WriteAllText(f.ManifestPath,File.ReadAllText(f.ManifestPath).Replace("\"Bytes\":","\"Bytes\":0,\"Bytes\":",StringComparison.Ordinal));
         Assert.Throws<InvalidDataException>(()=>f.Open());
     }
 
@@ -182,7 +199,7 @@ public sealed class OfflineMfRegressionTests
             string[] names=["roomflow-offline-mf.exe","RoomFlow.OfflineMf.exe","RoomFlow.OfflineMf.dll","RoomFlow.AirPlay.dll"];
             var files=names.Select(name=>{string p=Path.Combine(folder,name);byte[] bytes=Encoding.UTF8.GetBytes("Synthetic fixture. Never executed. "+name);File.WriteAllBytes(p,bytes);return new ContainmentFile(name,bytes.Length,Convert.ToHexString(SHA256.HashData(bytes)));}).ToArray();
             Helper=Path.Combine(folder,names[0]);ManifestPath=Path.Combine(folder,"offline-mf-manifest.json");
-            Manifest=new(1,Source,_root,Environment.OSVersion.VersionString,names[0],names[1],InertLaunchContract.Profile,InertLaunchContract.CreationFlags,65536,8,files);Change(Manifest);
+            Manifest=new(2,Source,_root,Environment.OSVersion.VersionString,names[0],names[1],InertLaunchContract.Profile,InertLaunchContract.CreationFlags,65536,8,OfflineMfMeasurements.Version,OfflineMfMeasurements.LifecycleCount,OfflineMfInput.ExpectedSha256,files);Change(Manifest);
         }
         public void Change(OfflineMfManifest value){Manifest=value;File.WriteAllText(ManifestPath,JsonSerializer.Serialize(value));}
         public OfflineMfPackage Open()=>new(ManifestPath,Hash,Source);

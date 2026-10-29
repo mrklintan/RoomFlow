@@ -62,7 +62,7 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
  // FIRST native codec operation: only after authenticated, single-use permit + exact input hash.
  let report=match probe::run(&pcm.bytes,&cancel){
   Ok(report)=>report,
-  Err(error)=>format!("{{\"version\":1,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":false,\"errorStage\":\"{}\",\"hresult\":{},\"shutdownHresult\":{},\"audioQualified\":false}}",env!("ROOMFLOW_SOURCE_SHA"),error.stage,error.hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into()),error.shutdown_hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into())).into_bytes()
+  Err(error)=>format!("{{\"version\":2,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":false,\"cycle\":{},\"errorStage\":\"{}\",\"hresult\":{},\"shutdownHresult\":{},\"audioQualified\":false}}",env!("ROOMFLOW_SOURCE_SHA"),error.cycle,error.stage,error.hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into()),error.shutdown_hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into())).into_bytes()
  };
  if report.len()>4096 || cancel.load(Ordering::Acquire) || !binding.current(now()?){return Err(protocol::invalid().into());}
  data.write_all(&(report.len() as u32).to_le_bytes())?;data.write_all(&report)?;data.flush()?;

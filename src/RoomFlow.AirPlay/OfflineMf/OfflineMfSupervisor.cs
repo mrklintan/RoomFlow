@@ -16,8 +16,8 @@ using static RoomFlow.AirPlay.Containment.WindowsContainmentNative;
 
 namespace RoomFlow.AirPlay.OfflineMf;
 
-public sealed class OfflineMfCodecException(string stage, int? nativeHresult, int? shutdownHresult = null) : IOException("Offline MF codec failed at " + stage)
-{ public string Stage { get; } = stage; public int? NativeHresult { get; } = nativeHresult; public int? ShutdownHresult { get; } = shutdownHresult; }
+public sealed class OfflineMfCodecException(string stage, int? nativeHresult, int? shutdownHresult = null, int? cycleIndex = null) : IOException("Offline MF codec failed at " + stage)
+{ public string Stage { get; } = stage; public int? NativeHresult { get; } = nativeHresult; public int? ShutdownHresult { get; } = shutdownHresult; public int? CycleIndex { get; } = cycleIndex; }
 
 // Dormant: only the explicit standalone CLI calls this; the app has no reference/composition change.
 [SupportedOSPlatform("windows")]
@@ -43,6 +43,7 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
             if (executionError is not null) throw new IOException("Durable execution exclusion was not released.", executionError);
             if (!confirmed) throw new IOException("Offline MF cleanup was not confirmed; ownership retained.");
         }
+        lease.EnsureSuccessfulCompletion();
     }
 
     private sealed class Lease(OfflineMfPackage package)
@@ -52,7 +53,7 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
         private readonly CancellationTokenSource _work = new();
         private readonly ManualResetEventSlim _shutdown = new();
         private Thread? _watchdog;
-        private long _armed, _released;
+        private long _armed, _released, _resourcesReleased;
         private OfflineMfBudget? _budget;
         private int _jobKillAttempt, _returnedKillAttempt;
         private bool _created, _member, _completed;
@@ -97,6 +98,7 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
                 _parent = OpenProcess(QueryAndSynchronize, true, (uint)Environment.ProcessId); Valid(_parent);
                 var parent = new InertProcessIdentity(Environment.ProcessId, CreationTime(_parent));
                 byte[] input = OfflineMfInput.Create();
+                if (OfflineMfInput.Hash(input) != package.Manifest.InputSha256) throw new InvalidDataException("Offline MF synthetic input pin rejected.");
                 var bootstrap = new OfflineMfBinding(0, 0, parent.ProcessId, parent.CreationTime, Guid.NewGuid(), Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
                     package.Manifest.Source.ToUpperInvariant(), package.ManifestHash, OfflineMfInput.Hash(input), _budget.WorkDue, Stopwatch.Frequency, input.Length);
                 Create(prefix, bootstrap, parent);
@@ -177,9 +179,9 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
             byte[] result = new byte[bytes]; await _data.ReadExactlyAsync(result, token).ConfigureAwait(false);
             var completed = await completion.ConfigureAwait(false);
             if (completed.Kind != OfflineMfKind.Completed || completed.Binding != binding || Stopwatch.GetTimestamp() >= binding.WorkDue) throw new InvalidDataException("Offline MF completion rejected.");
-            try { OfflineMfMeasurements.Validate(result, package.Manifest.Source, input.Length / 4); }
-            catch (OfflineMfCodecException) { File.WriteAllBytes(Path.Combine(output, "codec-measurements.json"), result); throw; }
+            // Preserve the bounded original even when schema/numerical checks reject it.
             File.WriteAllBytes(Path.Combine(output, "codec-measurements.json"), result);
+            OfflineMfMeasurements.Validate(result, package.Manifest.Source, input.Length / 4);
             _completed = true;
         }
         private void Peer(NamedPipeServerStream pipe, string sid)
@@ -208,12 +210,12 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
         private TimeSpan Remaining => _budget!.RemainingReap(Stopwatch.GetTimestamp());
         private void KillReturned()
         {
-            if (_process is not null && Interlocked.CompareExchange(ref _returnedKillAttempt, 1, 0) == 0)
+            if (_process is { IsClosed: false } && Interlocked.CompareExchange(ref _returnedKillAttempt, 1, 0) == 0)
                 _returnedKilled = TerminateReturnedSuspendedProcess(_process, out _returnedKillError);
         }
         private void Kill()
         {
-            if (_job is not null && Interlocked.CompareExchange(ref _jobKillAttempt, 1, 0) == 0)
+            if (_job is { IsClosed: false } && Interlocked.CompareExchange(ref _jobKillAttempt, 1, 0) == 0)
             { _jobKilled = TerminateJobObject(_job, 0x504f33); _jobKillError = _jobKilled == true ? 0 : Marshal.GetLastWin32Error(); }
             if (_created && !_member) KillReturned(); // Successful returned handles only, no PID/new rights/fallback.
         }
@@ -249,19 +251,32 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
                 if (_jobKillError != 0 || _returnedKillError != 0 || Remaining <= TimeSpan.Zero) throw new IOException("Offline MF reap failed/deadline.");
                 _shutdown.Set(); if (_watchdog is not null && !_watchdog.Join(Math.Max(1, (int)Remaining.TotalMilliseconds))) throw new IOException("Deadline worker did not drain.");
                 if (_jobKillError != 0 || _returnedKillError != 0 || Remaining <= TimeSpan.Zero) throw new IOException("Offline MF final reap confirmation failed.");
-                _parent?.Dispose(); _job?.Dispose(); _work.Dispose(); _shutdown.Dispose(); return true;
+                _parent?.Dispose(); _job?.Dispose(); _work.Dispose(); _shutdown.Dispose();
+                _resourcesReleased = Stopwatch.GetTimestamp();
+                if (Remaining <= TimeSpan.Zero) throw new IOException("Offline MF resource release exceeded the original reap budget.");
+                return true;
             }
             catch (Exception error) { _cleanupError = error.GetType().Name; _cleanupNativeError = (error as System.ComponentModel.Win32Exception)?.NativeErrorCode ?? _finalRejection?.NativeError ?? 0; Kill(); return false; }
+        }
+        public void EnsureSuccessfulCompletion()
+        {
+            if (!OfflineMfCleanup.SuccessfulExit(_completed, _exitCode, _jobKilled, _returnedKilled, _budget?.FirstStop ?? 0, _budget?.WorkDue ?? 0))
+                throw new IOException("Offline MF helper did not complete with a natural successful exit.");
         }
         public void Save(string output, bool reaped, bool executionReleased, Exception? executionError) => File.WriteAllText(Path.Combine(output, "supervisor-result.json"), JsonSerializer.Serialize(new
         {
             Source = package.Manifest.Source, Manifest = package.ManifestHash, Mode = "OfflineMf", CodecCompleted = _completed,
+            ResultSucceeded = reaped && executionReleased && executionError is null && OfflineMfCleanup.SuccessfulExit(_completed, _exitCode, _jobKilled, _returnedKilled, _budget?.FirstStop ?? 0, _budget?.WorkDue ?? 0),
             WorkError = _workError?.GetType().Name, WorkNativeError = (_workError as System.ComponentModel.Win32Exception)?.NativeErrorCode,
             CodecErrorStage = (_workError as OfflineMfCodecException)?.Stage, CodecHresult = (_workError as OfflineMfCodecException)?.NativeHresult, CodecShutdownHresult = (_workError as OfflineMfCodecException)?.ShutdownHresult,
+            CodecErrorCycle = (_workError as OfflineMfCodecException)?.CycleIndex,
             CleanupError = _cleanupError, CleanupNativeError = _cleanupNativeError, FinalAccountingRejection = _finalRejection,
             Reaped = reaped, OwnershipReleased = reaped, ExecutionExclusionReleased = executionReleased,
             ExecutionExclusionError = executionError?.GetType().Name, ExecutionExclusionHresult = executionError?.HResult, AudioQualified = false,
             ArmedAt = _armed, FirstStop = _budget?.FirstStop, ReferencesReleasedAt = _released, Frequency = Stopwatch.Frequency,
+            ResourcesReleasedAt = _resourcesReleased,
+            WorkMilliseconds = _budget?.FirstStop > 0 ? (_budget.FirstStop - _armed) * 1000.0 / Stopwatch.Frequency : (double?)null,
+            ReapMilliseconds = _resourcesReleased > 0 ? (_resourcesReleased - _budget!.FirstStop) * 1000.0 / Stopwatch.Frequency : (double?)null,
             ChildPid = _binding?.ChildPid, ChildCreated = _binding?.ChildCreated,
             PermitBindingSha256 = _binding is null ? null : Convert.ToHexString(SHA256.HashData(_binding.Encode(OfflineMfKind.Hello))),
             Baseline = _baseline, CreatedJob = _createdJob, FinalBefore = _finalBefore, FinalPids = _finalPids, FinalAfter = _finalAfter,

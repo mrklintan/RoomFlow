@@ -5,6 +5,9 @@ namespace RoomFlow.AirPlay.OfflineMf;
 // Pure diagnostic seam used by the actual supervisor. Codec outcomes never enter this classifier.
 public static class OfflineMfCleanup
 {
+    public static bool SuccessfulExit(bool measurementsPassed, int? exitCode, bool? jobTerminated, bool? returnedTerminated, long firstStop, long workDue) =>
+        measurementsPassed && exitCode == 0 && jobTerminated is null && returnedTerminated is null && firstStop > 0 && firstStop <= workDue;
+
     public static AccountingRejection? FinalEmpty(JobAccountingQuery before, JobPidQuery pids, JobAccountingQuery after, uint expectedLifetime)
     {
         AccountingRejection Cause(AccountingReason reason, int error = 0) => new(reason, AccountingStatus.Incomplete, AccountingPhase.Final, error);

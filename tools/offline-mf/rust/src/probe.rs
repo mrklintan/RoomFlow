@@ -1,15 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::sync::atomic::{AtomicBool,Ordering};
 use crate::{mf_native::{Native,MfSession},encoded::AacEncoderError};
-pub struct ProbeFailure { pub stage: &'static str, pub hresult: Option<i32>, pub shutdown_hresult: Option<i32> }
-impl ProbeFailure { fn at(stage:&'static str,e:AacEncoderError)->Self{Self{stage,hresult:e.1,shutdown_hresult:None}} fn local(stage:&'static str)->Self{Self{stage,hresult:None,shutdown_hresult:None}} }
+pub struct ProbeFailure { pub stage: &'static str, pub hresult: Option<i32>, pub shutdown_hresult: Option<i32>, pub cycle: usize }
+impl ProbeFailure { fn at(stage:&'static str,e:AacEncoderError)->Self{Self{stage,hresult:e.1,shutdown_hresult:None,cycle:0}} fn local(stage:&'static str)->Self{Self{stage,hresult:None,shutdown_hresult:None,cycle:0}} }
 
-pub fn run(input:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,ProbeFailure>{
- if input.is_empty() || input.len()>crate::protocol::MAX_INPUT || input.len()%4096!=0 || cancel.load(Ordering::Acquire){return Err(ProbeFailure::local("Input"));}
- let mut session=MfSession::new().map_err(|e|ProbeFailure::at("EncoderInit",e))?;
- // run_codec's stack releases decoder, all media objects and encoder before shutdown.
- let result=run_codec(input,cancel,&session);
- complete_after_shutdown(result,||session.shutdown())
+pub const LIFECYCLES: usize = 3;
+
+pub fn run(input: &[u8], cancel: &AtomicBool) -> Result<Vec<u8>, ProbeFailure> {
+    if input.is_empty() || input.len() > crate::protocol::MAX_INPUT || input.len() % 4096 != 0 {
+        return Err(ProbeFailure::local("Input"));
+    }
+    let cycles = repeat_lifecycles(cancel, |index| {
+        let mut session = MfSession::new().map_err(|e| ProbeFailure::at("EncoderInit", e))?;
+        // Every cycle destroys transforms/media objects before its checked MFShutdown/COM release.
+        let primary = run_codec(input, cancel, &session, index);
+        complete_after_shutdown(primary, || session.shutdown())
+    })?;
+    Ok(format!("{{\"version\":2,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":true,\"lifecycles\":[{}],\"audioQualified\":false}}",
+        env!("ROOMFLOW_SOURCE_SHA"), cycles.join(",")).into_bytes())
+}
+
+fn repeat_lifecycles<T>(cancel: &AtomicBool, mut cycle: impl FnMut(usize) -> Result<T, ProbeFailure>) -> Result<Vec<T>, ProbeFailure> {
+    let mut results = Vec::with_capacity(LIFECYCLES);
+    for index in 0..LIFECYCLES {
+        if cancel.load(Ordering::Acquire) { let mut error=ProbeFailure::local("Input");error.cycle=index;return Err(error); }
+        match cycle(index) {
+            Ok(value) => results.push(value),
+            Err(mut error) => { error.cycle = index; return Err(error); }
+        }
+    }
+    Ok(results)
 }
 
 // Pure seam used by the actual path, including encoder/decoder initialization failures.
@@ -18,28 +38,52 @@ fn complete_after_shutdown<T>(primary:Result<T,ProbeFailure>,shutdown:impl FnOnc
  match (primary,secondary){
   (Ok(value),None)=>Ok(value),
   (Err(mut error),code)=>{error.shutdown_hresult=code;Err(error)},
-  (Ok(_),Some(code))=>Err(ProbeFailure{stage:"PlatformShutdown",hresult:None,shutdown_hresult:Some(code)}),
+  (Ok(_),Some(code))=>Err(ProbeFailure{stage:"PlatformShutdown",hresult:None,shutdown_hresult:Some(code),cycle:0}),
  }
 }
-fn run_codec(input:&[u8],cancel:&AtomicBool,session:&MfSession)->Result<Vec<u8>,ProbeFailure>{
+fn run_codec(input:&[u8],cancel:&AtomicBool,session:&MfSession,index:usize)->Result<String,ProbeFailure>{
  let mut encoder=Native::new(session).map_err(|e|ProbeFailure::at("EncoderInit",e))?;let mut units=Vec::new();let mut total=0usize;
  for (i,block) in input.chunks(4096).enumerate(){
   let pcm:Vec<i16>=block.chunks_exact(2).map(|b|i16::from_le_bytes([b[0],b[1]])).collect();
   let next=encoder.encode(&pcm,i as u64*1024,cancel).map_err(|e|ProbeFailure::at("Encode",e))?;
   total+=next.iter().map(|u|u.payload.len()).sum::<usize>();if units.len()+next.len()>128 || total>8*1024*1024{return Err(ProbeFailure::local("EncodedCapacity"));}units.extend(next);
  }
+ let before_drain=units.len();
  let tail=encoder.drain_units(cancel).map_err(|e|ProbeFailure::at("EncoderDrain",e))?;total+=tail.iter().map(|u|u.payload.len()).sum::<usize>();units.extend(tail);
  if units.is_empty() || units.len()>128 || total>8*1024*1024{return Err(ProbeFailure::local("EncodedCapacity"));}
  let mut decoded=Vec::new();let mut decoder=encoder.decoder().map_err(|e|ProbeFailure::at("DecoderInit",e))?;
  for unit in &units{decoder.submit(unit,&mut decoded,cancel).map_err(|e|ProbeFailure::at("Decode",e))?;}
+ let decoded_before_drain=decoded.len()/4;
  decoder.finish(&mut decoded,cancel).map_err(|e|ProbeFailure::at("DecoderDrain",e))?;
  let (ll,lag_l)=alignment(input,&decoded,0,0);let (rr,lag_r)=alignment(input,&decoded,1,1);
  let (lr,_)=alignment(input,&decoded,0,1);let (rl,_)=alignment(input,&decoded,1,0);
  let input_frames=input.len()/4;let decoded_frames=decoded.len()/4;
  let candidate=ll>=0.80 && rr>=0.80 && ll-lr.abs()>=0.20 && rr-rl.abs()>=0.20 && (lag_l-lag_r).abs()<=1 &&
   decoded_frames+8192>=input_frames && decoded_frames<=input_frames+16384;
- let report=format!("{{\"version\":1,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":true,\"rate\":44100,\"channels\":2,\"bits\":16,\"asc\":\"1210\",\"inputFrames\":{},\"accessUnits\":{},\"encodedBytes\":{},\"decodedFrames\":{},\"leftCorrelation\":{:.8},\"rightCorrelation\":{:.8},\"crossLeft\":{:.8},\"crossRight\":{:.8},\"leftLag\":{},\"rightLag\":{},\"candidateCriteriaPassed\":{},\"audioQualified\":false}}",env!("ROOMFLOW_SOURCE_SHA"),input_frames,units.len(),total,decoded_frames,ll,rr,lr,rl,lag_l,lag_r,candidate);
- Ok(report.into_bytes())
+ let support=|lag:i32| {
+  let start=0_i64.max(-i64::from(lag));
+  let end=(input_frames as i64).min(decoded_frames as i64-i64::from(lag));
+  (end-start).max(0) as usize
+ };
+ let left_support=support(lag_l);let right_support=support(lag_r);
+ if encoder.timeline.frames!=units.len() as u64*1024 || decoder.timeline.frames!=decoded_frames as u64 {
+  return Err(ProbeFailure::local("FrameAccounting"));
+ }
+ // Missing input and unmatched output count the entire signed overlap; no assumed fixed delay.
+ let report=format!(concat!("{{\"cycle\":{},\"rate\":44100,\"channels\":2,\"bits\":16,\"asc\":\"1210\",",
+  "\"inputFrames\":{},\"accessUnits\":{},\"encodedBytes\":{},\"encodedFrames\":{},\"encoderDrainUnits\":{},",
+  "\"decodedFrames\":{},\"decoderDrainFrames\":{},\"encodedFirstTime\":{},\"encodedEndTime\":{},",
+  "\"decodedFirstTime\":{},\"decodedEndTime\":{},\"leftSupport\":{},\"rightSupport\":{},",
+  "\"missingLeft\":{},\"missingRight\":{},\"unmatchedLeft\":{},\"unmatchedRight\":{},",
+  "\"leftCorrelation\":{:.17},\"rightCorrelation\":{:.17},\"crossLeft\":{:.17},\"crossRight\":{:.17},",
+  "\"leftLag\":{},\"rightLag\":{},\"candidateCriteriaPassed\":{}}}"),
+  index,input_frames,units.len(),total,encoder.timeline.frames,units.len()-before_drain,decoded_frames,
+  decoded_frames-decoded_before_drain,encoder.timeline.first.ok_or_else(||ProbeFailure::local("FrameAccounting"))?,encoder.timeline.end,
+  decoder.timeline.first.ok_or_else(||ProbeFailure::local("FrameAccounting"))?,decoder.timeline.end,left_support,right_support,
+  input_frames-left_support,input_frames-right_support,decoded_frames-left_support,decoded_frames-right_support,
+  ll,rr,lr,rl,lag_l,lag_r,candidate);
+ Ok(report)
+
 }
 fn correlation(input:&[u8],output:&[u8],a:usize,b:usize,lag:i32,step:usize)->f64{
  let input_frames=input.len()/4;let output_frames=output.len()/4;let signed_lag=i64::from(lag);
@@ -60,6 +104,23 @@ pub fn alignment(input:&[u8],output:&[u8],a:usize,b:usize)->(f64,i32){
  (correlation(input,output,a,b,lag,1),lag)
 }
 #[cfg(test)]mod tests{use super::*;
+ #[test]fn repeated_lifecycles_stop_at_first_failure_without_retry(){
+  for failed in 0..LIFECYCLES {
+   let mut calls=Vec::new();let result=repeat_lifecycles(&AtomicBool::new(false),|index|{calls.push(index);if index==failed{Err(ProbeFailure::local("Decode"))}else{Ok(index)}});
+   assert_eq!(calls,(0..=failed).collect::<Vec<_>>());
+   match result {Err(e)=>{assert_eq!(e.cycle,failed);assert_eq!(e.stage,"Decode");},_=>panic!("failure was suppressed")}
+  }
+ }
+ #[test]fn cancellation_between_complete_lifecycles_prevents_next_session(){
+  let cancel=AtomicBool::new(false);let mut calls=0;
+  let result=repeat_lifecycles(&cancel,|_|{calls+=1;cancel.store(true,Ordering::Release);Ok(())});
+  assert_eq!(calls,1);assert!(matches!(result,Err(ProbeFailure{cycle:1,..})));
+  let mut calls=0;assert!(repeat_lifecycles(&AtomicBool::new(true),|_|{calls+=1;Ok(())}).is_err());assert_eq!(calls,0);
+ }
+ #[test]fn success_requires_three_ordered_complete_lifecycles(){
+  let result=repeat_lifecycles(&AtomicBool::new(false),Ok);
+  match result {Ok(cycles)=>assert_eq!(cycles,vec![0,1,2]),_=>panic!("pure lifecycle failed")}
+ }
  #[test]fn typed_hresult_survives_without_becoming_cleanup_error(){let e=ProbeFailure::at("Decode",AacEncoderError("not exported".into(),Some(-1072875852)));assert_eq!(e.stage,"Decode");assert_eq!(e.hresult,Some(-1072875852));assert_eq!(ProbeFailure::local("Input").hresult,None);}
  #[test]fn pure_alignment_measures_offset_and_channel_order(){let mut p=vec![0u8;8192*4];let mut x=12345u32;for b in p.chunks_mut(2){x^=x<<13;x^=x>>17;x^=x<<5;b.copy_from_slice(&(x as i16).to_le_bytes());}let mut shifted=vec![0;37*4];shifted.extend_from_slice(&p);let(c,lag)=alignment(&p,&shifted,0,0);assert!(c>0.99);assert_eq!(lag,37);let(cross,_)=alignment(&p,&shifted,0,1);assert!(cross<0.20);}
 }
@@ -94,7 +155,7 @@ pub fn alignment(input:&[u8],output:&[u8],a:usize,b:usize)->(f64,i32){
  }
  #[test]fn shutdown_seam_rejects_success_and_preserves_both_failures(){
   for primary in [None,Some("EncoderInit"),Some("Decode")]{for secondary in [None,Some(-2147467259)]{
-   let mut calls=0;let result=complete_after_shutdown(primary.map_or(Ok(7),|stage|Err(ProbeFailure{stage,hresult:Some(-1072875852),shutdown_hresult:None})),||{calls+=1;secondary.map_or(Ok(()),Err)});
+   let mut calls=0;let result=complete_after_shutdown(primary.map_or(Ok(7),|stage|Err(ProbeFailure{stage,hresult:Some(-1072875852),shutdown_hresult:None,cycle:0})),||{calls+=1;secondary.map_or(Ok(()),Err)});
    assert_eq!(calls,1);match(primary,secondary,result){(None,None,Ok(7))=>{},(p,s,Err(e))=>{assert_eq!(e.stage,p.unwrap_or("PlatformShutdown"));assert_eq!(e.hresult,p.map(|_|-1072875852));assert_eq!(e.shutdown_hresult,s);},_=>panic!("shutdown outcome lost")}
   }}
  }

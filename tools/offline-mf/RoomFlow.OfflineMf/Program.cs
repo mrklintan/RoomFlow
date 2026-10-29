@@ -13,7 +13,14 @@ try
     using var execution = ContainmentExecutionLock.Acquire(mutexPath);
     using var cancellation = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
-    await new OfflineMfSupervisor(new HelperOwnershipGate()).RunAsync(package, output, execution, cancellation.Token);
+    using var finished = new ManualResetEventSlim();
+    var failSafe = new Thread(() =>
+    {
+        if (!finished.Wait(TimeSpan.FromSeconds(30))) WindowsContainmentNative.TerminateCurrentProcess(99);
+    }) { IsBackground = true, Name = "Offline MF owner maximum lifetime" };
+    failSafe.Start();
+    try { await new OfflineMfSupervisor(new HelperOwnershipGate()).RunAsync(package, output, execution, cancellation.Token); }
+    finally { finished.Set(); failSafe.Join(1000); }
     return 0;
 }
 catch { Console.Error.WriteLine("Offline MF proof failed or was rejected; no audio qualification."); return 3; }

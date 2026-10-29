@@ -110,7 +110,7 @@ public sealed class OfflineMfReviewCorrectionTests
     [InlineData("Decode", -1072875852, null)]
     public void PrimaryAndIndependentShutdownHresultsRemainDistinct(string stage, int? primary, int? shutdown)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { version = 1, mode = "OfflineMf", source = new string('B', 40), codecSucceeded = false,
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { version = 2, cycle = 0, mode = "OfflineMf", source = new string('B', 40), codecSucceeded = false,
             errorStage = stage, hresult = primary, shutdownHresult = shutdown, audioQualified = false });
         var error = Assert.Throws<OfflineMfCodecException>(() => OfflineMfMeasurements.Validate(bytes, new('B', 40), 122880));
         Assert.Equal(stage, error.Stage); Assert.Equal(primary, error.NativeHresult); Assert.Equal(shutdown, error.ShutdownHresult);
@@ -120,7 +120,7 @@ public sealed class OfflineMfReviewCorrectionTests
     [InlineData(null, null)] [InlineData(-1, -2)] [InlineData(null, 0)]
     public void ShutdownOnlyReportRequiresIndependentNegativeHresult(int? primary, int? shutdown)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { version = 1, mode = "OfflineMf", source = new string('B', 40), codecSucceeded = false,
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { version = 2, cycle = 0, mode = "OfflineMf", source = new string('B', 40), codecSucceeded = false,
             errorStage = "PlatformShutdown", hresult = primary, shutdownHresult = shutdown, audioQualified = false });
         Assert.Throws<InvalidDataException>(() => OfflineMfMeasurements.Validate(bytes, new('B', 40), 122880));
     }

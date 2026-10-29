@@ -2,43 +2,81 @@ using System.Text.Json;
 
 namespace RoomFlow.AirPlay.OfflineMf;
 
+// Untrusted bounded helper reports; these checks do not qualify the installed codec.
 public static class OfflineMfMeasurements
 {
+    public const int Version = 2;
+    public const int LifecycleCount = 3;
+
     public static void Validate(ReadOnlyMemory<byte> bytes, string source, int inputFrames)
     {
-        if (bytes.IsEmpty || bytes.Length > 4096) throw Invalid();
+        if (bytes.IsEmpty || bytes.Length > 4096 || inputFrames is <= 0 or > OfflinePcmWindow.MaximumInputBytes / 4 || inputFrames % 1024 != 0) throw Invalid();
         try
         {
-            using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 4 }); var r = doc.RootElement;
-            if (r.ValueKind != JsonValueKind.Object) throw Invalid();
-            var keys = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var p in r.EnumerateObject()) if (!keys.Add(p.Name)) throw Invalid();
-            if (r.GetProperty("version").GetInt32() != 1 || r.GetProperty("mode").GetString() != "OfflineMf" ||
-                r.GetProperty("source").GetString() != source || r.GetProperty("audioQualified").GetBoolean()) throw Invalid();
-            if (!r.GetProperty("codecSucceeded").GetBoolean())
+            using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 4 });
+            var root = doc.RootElement;
+            if (root.GetProperty("version").GetInt32() != Version || root.GetProperty("mode").GetString() != "OfflineMf" ||
+                root.GetProperty("source").GetString() != source || root.GetProperty("audioQualified").GetBoolean()) throw Invalid();
+            if (!root.GetProperty("codecSucceeded").GetBoolean())
             {
-                if (!keys.SetEquals(["version","mode","source","codecSucceeded","errorStage","hresult","shutdownHresult","audioQualified"])) throw Invalid();
-                string? stage = r.GetProperty("errorStage").GetString();
-                if (stage is not ("Input" or "EncoderInit" or "Encode" or "EncoderDrain" or "DecoderInit" or "Decode" or "DecoderDrain" or "EncodedCapacity" or "PlatformShutdown")) throw Invalid();
-                int? hresult = r.GetProperty("hresult").ValueKind == JsonValueKind.Null ? null : r.GetProperty("hresult").GetInt32();
-                int? shutdown = r.GetProperty("shutdownHresult").ValueKind == JsonValueKind.Null ? null : r.GetProperty("shutdownHresult").GetInt32();
+                Keys(root, ["version", "mode", "source", "codecSucceeded", "cycle", "errorStage", "hresult", "shutdownHresult", "audioQualified"]);
+                int cycle = root.GetProperty("cycle").GetInt32();
+                string? stage = root.GetProperty("errorStage").GetString();
+                if (cycle is < 0 or >= LifecycleCount || stage is not ("Input" or "EncoderInit" or "Encode" or "EncoderDrain" or "DecoderInit" or "Decode" or "DecoderDrain" or "EncodedCapacity" or "FrameAccounting" or "PlatformShutdown")) throw Invalid();
+                int? hresult = NullableInt(root.GetProperty("hresult")), shutdown = NullableInt(root.GetProperty("shutdownHresult"));
                 if (hresult is >= 0 || shutdown is >= 0 || (stage == "PlatformShutdown" && (hresult is not null || shutdown is null))) throw Invalid();
-                throw new OfflineMfCodecException(stage, hresult, shutdown);
+                throw new OfflineMfCodecException(stage, hresult, shutdown, cycle);
             }
-            if (!keys.SetEquals(["version","mode","source","codecSucceeded","rate","channels","bits","asc","inputFrames","accessUnits","encodedBytes","decodedFrames","leftCorrelation","rightCorrelation","crossLeft","crossRight","leftLag","rightLag","candidateCriteriaPassed","audioQualified"])) throw Invalid();
-            if (r.GetProperty("rate").GetInt32() != 44100 || r.GetProperty("channels").GetInt32() != 2 || r.GetProperty("bits").GetInt32() != 16 ||
-                r.GetProperty("asc").GetString() != "1210" || r.GetProperty("inputFrames").GetInt32() != inputFrames ||
-                r.GetProperty("accessUnits").GetInt32() is <= 0 or > 128 || r.GetProperty("encodedBytes").GetInt32() is <= 0 or > 8 * 1024 * 1024) throw Invalid();
-            double left = r.GetProperty("leftCorrelation").GetDouble(), right = r.GetProperty("rightCorrelation").GetDouble(),
-                crossLeft = r.GetProperty("crossLeft").GetDouble(), crossRight = r.GetProperty("crossRight").GetDouble();
-            int lagLeft = r.GetProperty("leftLag").GetInt32(), lagRight = r.GetProperty("rightLag").GetInt32(), decoded = r.GetProperty("decodedFrames").GetInt32();
-            if (new[] { left, right, crossLeft, crossRight }.Any(v => !double.IsFinite(v) || Math.Abs(v) > 1) ||
-                lagLeft is < -8192 or > 8192 || lagRight is < -8192 or > 8192 || decoded < 0 || decoded > 262144) throw Invalid();
-            if (!r.GetProperty("candidateCriteriaPassed").GetBoolean() || left < .80 || right < .80 || left - Math.Abs(crossLeft) < .20 ||
-                right - Math.Abs(crossRight) < .20 || Math.Abs(lagLeft - lagRight) > 1 || decoded + 8192 < inputFrames || decoded > inputFrames + 16384)
-                throw new OfflineMfCodecException("Metrics", null);
+            Keys(root, ["version", "mode", "source", "codecSucceeded", "lifecycles", "audioQualified"]);
+            var cycles = root.GetProperty("lifecycles");
+            if (cycles.ValueKind != JsonValueKind.Array || cycles.GetArrayLength() != LifecycleCount) throw Invalid();
+            int index = 0;
+            foreach (var cycle in cycles.EnumerateArray()) ValidateCycle(cycle, index++, inputFrames);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException) { throw Invalid(); }
+    }
+
+    private static void ValidateCycle(JsonElement r, int index, int inputFrames)
+    {
+        Keys(r, ["cycle", "rate", "channels", "bits", "asc", "inputFrames", "accessUnits", "encodedBytes", "encodedFrames", "encoderDrainUnits",
+            "decodedFrames", "decoderDrainFrames", "encodedFirstTime", "encodedEndTime", "decodedFirstTime", "decodedEndTime", "leftSupport", "rightSupport",
+            "missingLeft", "missingRight", "unmatchedLeft", "unmatchedRight", "leftCorrelation", "rightCorrelation", "crossLeft", "crossRight", "leftLag", "rightLag", "candidateCriteriaPassed"]);
+        int units = r.GetProperty("accessUnits").GetInt32(), encodedFrames = r.GetProperty("encodedFrames").GetInt32(), decoded = r.GetProperty("decodedFrames").GetInt32();
+        if (r.GetProperty("cycle").GetInt32() != index || r.GetProperty("rate").GetInt32() != 44100 || r.GetProperty("channels").GetInt32() != 2 ||
+            r.GetProperty("bits").GetInt32() != 16 || r.GetProperty("asc").GetString() != "1210" || r.GetProperty("inputFrames").GetInt32() != inputFrames ||
+            units is <= 0 or > 128 || r.GetProperty("encodedBytes").GetInt32() is <= 0 or > 8 * 1024 * 1024 ||
+            encodedFrames != units * 1024 || decoded is <= 0 or > 262144 ||
+            r.GetProperty("encoderDrainUnits").GetInt32() < 0 || r.GetProperty("encoderDrainUnits").GetInt32() > units ||
+            r.GetProperty("decoderDrainFrames").GetInt32() < 0 || r.GetProperty("decoderDrainFrames").GetInt32() > decoded) throw Invalid();
+        CheckTime(r, "encoded", encodedFrames); CheckTime(r, "decoded", decoded);
+        double left = r.GetProperty("leftCorrelation").GetDouble(), right = r.GetProperty("rightCorrelation").GetDouble(),
+            crossLeft = r.GetProperty("crossLeft").GetDouble(), crossRight = r.GetProperty("crossRight").GetDouble();
+        int lagLeft = r.GetProperty("leftLag").GetInt32(), lagRight = r.GetProperty("rightLag").GetInt32();
+        if (new[] { left, right, crossLeft, crossRight }.Any(v => !double.IsFinite(v) || Math.Abs(v) > 1) ||
+            lagLeft is < -8192 or > 8192 || lagRight is < -8192 or > 8192) throw Invalid();
+        int supportLeft = Support(inputFrames, decoded, lagLeft), supportRight = Support(inputFrames, decoded, lagRight);
+        if (r.GetProperty("leftSupport").GetInt32() != supportLeft || r.GetProperty("rightSupport").GetInt32() != supportRight ||
+            r.GetProperty("missingLeft").GetInt32() != inputFrames - supportLeft || r.GetProperty("missingRight").GetInt32() != inputFrames - supportRight ||
+            r.GetProperty("unmatchedLeft").GetInt32() != decoded - supportLeft || r.GetProperty("unmatchedRight").GetInt32() != decoded - supportRight) throw Invalid();
+        if (!r.GetProperty("candidateCriteriaPassed").GetBoolean() || left < .80 || right < .80 || left - Math.Abs(crossLeft) < .20 ||
+            right - Math.Abs(crossRight) < .20 || Math.Abs(lagLeft - lagRight) > 1 || decoded + 8192 < inputFrames || decoded > inputFrames + 16384 ||
+            Math.Min(supportLeft, supportRight) < Math.Max(1024, Math.Min(inputFrames, decoded) / 2)) throw new OfflineMfCodecException("Metrics", null, cycleIndex: index);
+    }
+
+    private static int Support(int input, int decoded, int lag) => Math.Max(0, Math.Min(input, decoded - lag) - Math.Max(0, -lag));
+    private static void CheckTime(JsonElement cycle, string prefix, int frames)
+    {
+        long first = cycle.GetProperty(prefix + "FirstTime").GetInt64(), end = cycle.GetProperty(prefix + "EndTime").GetInt64();
+        long span = checked(end - first), expected = frames * 10_000_000L / 44100;
+        if (span <= 0 || Math.Abs(checked(span - expected)) > 2) throw Invalid();
+    }
+    private static int? NullableInt(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetInt32();
+    private static void Keys(JsonElement value, string[] expected)
+    {
+        if (value.ValueKind != JsonValueKind.Object) throw Invalid();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in value.EnumerateObject()) if (!keys.Add(p.Name)) throw Invalid();
+        if (!keys.SetEquals(expected)) throw Invalid();
     }
     private static InvalidDataException Invalid() => new("Offline MF measurements rejected.");
 }

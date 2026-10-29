@@ -14,5 +14,6 @@
     <ProjectReference Include="../../src/RoomFlow.WindowsAudio/RoomFlow.WindowsAudio.csproj" />
   </ItemGroup>
   <ItemGroup><Content Include="../../tools/offline-mf/fixtures/permit.hex" Link="offline-mf-permit.hex" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><Content Include="../../tools/offline-mf/probe-contract.json" Link="offline-mf-probe-contract.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><Compile Include="../../tools/containment/RoomFlow.Containment/ObserverDiagnostics.cs" Link="ObserverDiagnostics.cs" /></ItemGroup>
 </Project>

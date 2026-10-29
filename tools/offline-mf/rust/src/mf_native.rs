@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // RoomFlow MF-C01 research modification, 2026-10-25. Type-check only; never activate in C01.
 use crate::encoded::{fail, sample_time_100ns, validate_mf_user_data, AccessUnit, AacEncoderError, MAX_UNIT_BYTES, MAX_UNITS_PER_SUBMISSION};
-use std::{marker::PhantomData, mem::ManuallyDrop, rc::Rc, sync::atomic::{AtomicBool, Ordering}};
+use std::{marker::PhantomData, mem::ManuallyDrop, rc::Rc, sync::atomic::AtomicBool};
 use windows::{core::IUnknown, Win32::{Media::MediaFoundation::*, System::Com::*}};
 
-const MAX_PUMP_STEPS: usize = 64;
 const MAX_SILENT_ACCEPTS: u32 = 16;
 impl From<windows::core::Error> for AacEncoderError {
     fn from(error: windows::core::Error) -> Self { AacEncoderError("MF operation failed".into(), Some(error.code().0)) }
@@ -48,6 +47,7 @@ pub(crate) struct Native<'s> {
     emitted: u64,
     silent_accepts: u32,
     ended: bool,
+    pub(crate) timeline: crate::accounting::Timeline,
     _session: PhantomData<&'s MfSession>,
 }
 
@@ -84,6 +84,7 @@ impl<'s> Native<'s> {
             output.SetUINT32(&MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, 0x29)?;
             transform.SetOutputType(output_id, &output, 0)?;
             transform.SetInputType(input_id, &input, 0)?;
+            validate_pcm(&transform.GetInputCurrentType(input_id)?)?;
             validate_output(&transform.GetOutputCurrentType(output_id)?)?;
             let mut input_info = MFT_INPUT_STREAM_INFO::default();
             transform.GetInputStreamInfo(input_id, &mut input_info)?;
@@ -92,7 +93,7 @@ impl<'s> Native<'s> {
             transform.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
             transform.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
             Ok(Self { transform, input_id, output_id, input_info, accepted: 0, emitted: 0,
-                silent_accepts: 0, ended: false, _session: PhantomData })
+                silent_accepts: 0, ended: false, timeline: Default::default(), _session: PhantomData })
         }
     }
 
@@ -117,30 +118,21 @@ impl<'s> Native<'s> {
         };
         // input remains owned and unmodified across NOTACCEPTING; never resubmit after success.
         let mut units = Vec::new();
-        let mut accepted = false;
-        let mut no_progress = 0u32;
-        for _ in 0..MAX_PUMP_STEPS {
-            if cancel.load(Ordering::Acquire) { return Err(fail("MF submission cancelled")); }
-            if !accepted {
+        crate::pump::submit(cancel, 4, |submit| {
+            let accepted = if submit {
                 match unsafe { self.transform.ProcessInput(self.input_id, &input, 0) } {
-                    Ok(()) => { self.accepted = end; accepted = true; },
-                    Err(e) if e.code() == MF_E_NOTACCEPTING => {},
+                    Ok(()) => { self.accepted = end; true },
+                    Err(e) if e.code() == MF_E_NOTACCEPTING => false,
                     Err(e) => return Err(e.into()),
                 }
-            }
+            } else { false };
             let before = units.len();
             let needs_input = self.pull_one(&mut units)?;
-            if needs_input && accepted {
-                self.silent_accepts = if units.is_empty() { self.silent_accepts + 1 } else { 0 };
-                if self.silent_accepts > MAX_SILENT_ACCEPTS { return Err(fail("MF priming/input buffering bound exceeded")); }
-                return Ok(units);
-            }
-            if needs_input && !accepted && units.len() == before {
-                no_progress += 1;
-                if no_progress >= 4 { return Err(fail("MF NOTACCEPTING/NEED_MORE_INPUT made no progress")); }
-            } else { no_progress = 0; }
-        }
-        Err(fail("MF pump iteration bound exceeded"))
+            Ok(crate::pump::Step { accepted, needs_input, produced: units.len() > before })
+        })?;
+        self.silent_accepts = if units.is_empty() { self.silent_accepts + 1 } else { 0 };
+        if self.silent_accepts > MAX_SILENT_ACCEPTS { return Err(fail("MF priming/input buffering bound exceeded")); }
+        Ok(units)
     }
 
     /// true means NEED_MORE_INPUT. Every successful sample becomes exactly one AccessUnit.
@@ -181,6 +173,7 @@ impl<'s> Native<'s> {
                 if locked.current != total || locked.pointer.is_null() { return Err(fail("MF sample buffer length mismatch")); }
                 let payload = std::slice::from_raw_parts(locked.pointer, total).to_vec();
                 locked.finish()?;
+                self.timeline.accept(sample.GetSampleTime()?, sample.GetSampleDuration()?, 1024)?;
                 units.push(AccessUnit { payload, encoded_origin_samples: self.emitted.checked_mul(1024).ok_or_else(|| fail("MF output position overflow"))?,
                     input_accepted_through: self.accepted, native_time_100ns: sample.GetSampleTime().ok(), priming_samples: None });
                 self.emitted = self.emitted.checked_add(1).ok_or_else(|| fail("MF unit counter overflow"))?;
@@ -195,15 +188,11 @@ impl<'s> Native<'s> {
             self.transform.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0)?;
         }
         let mut tail = Vec::new();
-        for _ in 0..MAX_PUMP_STEPS {
-            if cancel.load(Ordering::Acquire) { return Err(fail("MF stop cancelled")); }
-            if self.pull_one(&mut tail)? {
-                unsafe { self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0)?; }
-                self.ended = true;
-                return Ok(()); // bounded final tail is intentionally discarded only at Stop
-            }
-        }
-        Err(fail("MF final drain progress bound"))
+        crate::pump::drain(cancel, || self.pull_one(&mut tail))?;
+        unsafe { self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0)?; }
+        self.ended = true;
+        Ok(()) // This unused backend scaffold discards its final Stop tail; the probe retains it.
+
     }
 }
 impl Drop for Native<'_> {
@@ -216,8 +205,18 @@ fn alignment_mask(alignment: u32) -> Result<u32, AacEncoderError> {
     Ok(alignment - 1)
 }
 
+unsafe fn validate_pcm(media: &IMFMediaType) -> Result<(), AacEncoderError> {
+    if media.GetGUID(&MF_MT_MAJOR_TYPE)? != MFMediaType_Audio || media.GetGUID(&MF_MT_SUBTYPE)? != MFAudioFormat_PCM ||
+        media.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)? != 44100 || media.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)? != 2 ||
+        media.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE)? != 16 || media.GetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT)? != 4 ||
+        media.GetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND)? != 176400 {
+        return Err(fail("negotiated PCM type differs from S16LE/44100/stereo"));
+    }
+    Ok(())
+}
+
 unsafe fn validate_output(media: &IMFMediaType) -> Result<(), AacEncoderError> {
-    if media.GetGUID(&MF_MT_SUBTYPE)? != MFAudioFormat_AAC || media.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)? != 44100 || media.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)? != 2 || media.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE)? != 16 || media.GetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND)? != 20000 || media.GetUINT32(&MF_MT_AAC_PAYLOAD_TYPE)? != 0 {
+    if media.GetGUID(&MF_MT_MAJOR_TYPE)? != MFMediaType_Audio || media.GetGUID(&MF_MT_SUBTYPE)? != MFAudioFormat_AAC || media.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)? != 44100 || media.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)? != 2 || media.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE)? != 16 || media.GetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND)? != 20000 || media.GetUINT32(&MF_MT_AAC_PAYLOAD_TYPE)? != 0 || media.GetUINT32(&MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION)? != 0x29 {
         return Err(fail("MF did not retain required prototype format"));
     }
     let size = media.GetBlobSize(&MF_MT_USER_DATA)? as usize;

@@ -133,6 +133,7 @@ public sealed class OfflinePcmWindow
 
 public static class OfflineMfInput
 {
+    public const string ExpectedSha256 = "2EBD3E269259F48B0F6D133BF4577D6DCED173B32874AAC03BBE8739A1B4C025";
     // Deterministic, low-amplitude, different band-limited sequences. Never capture/read private audio.
     public static byte[] Create()
     {
@@ -147,6 +148,12 @@ public static class OfflineMfInput
             BinaryPrimitives.WriteInt16LittleEndian(input.AsSpan(i), (short)l);
             BinaryPrimitives.WriteInt16LittleEndian(input.AsSpan(i + 2), (short)r);
         }
+        // Silence and distinct isolated impulses expose priming, tails and channel routing.
+        input.AsSpan(0, 4096).Clear();
+        input.AsSpan(32768 * 4, 2048 * 4).Clear();
+        input.AsSpan(1024 * 4, 2048 * 4).Clear();
+        BinaryPrimitives.WriteInt16LittleEndian(input.AsSpan(1024 * 4), 6000);
+        BinaryPrimitives.WriteInt16LittleEndian(input.AsSpan(2048 * 4 + 2), -6000);
         return input;
     }
     public static string Hash(ReadOnlySpan<byte> pcm) => Convert.ToHexString(SHA256.HashData(pcm));

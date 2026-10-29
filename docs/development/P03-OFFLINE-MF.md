@@ -63,6 +63,12 @@ while a codec call is blocked. Native work ends before Completed is sent.
 
 ## Real codec path and candidate numerical criteria
 
+WP-003 adds the [schema2 three-lifecycle and held execution contract](P03-WP003-MF-EXECUTION.md)
+and frozen `tools/offline-mf/probe-contract.json`. All three complete codec sessions
+share the original20s work budget. Manifest v2 pins the exact synthetic input hash.
+The published signal thresholds below are retained; actual native timestamp/frame
+accounting and complete repeated lifecycle checks are additional pre-execution gates.
+
 The retained encoder negotiates actual44100Hz stereo S16LE,160kbit/s AAC-LC raw
 access units/1024frames and validates actual HEAAC/ASC metadata. The extension
 retains/drains encoded tail units, configures the OS AAC decoder from the actual
