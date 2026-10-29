@@ -102,7 +102,9 @@ public sealed class OfflineMfR02Tests
             ["FinalPids"] = new JobPidQuery(true, 0, 0, 4, 8, [], 0), ["JobTerminationSucceeded"] = killed ? true : null,
             ["WorkError"] = deadline || value is OfflineMfCase.Cancellation or OfflineMfCase.HelperCrash ? "ExpectedFailure" : null,
             ["LastPhase"] = value == OfflineMfCase.StalledControl ? "before-resume" : value == OfflineMfCase.StalledData ? "data-write" : "pre-permit",
-            ["PermitIssued"] = value == OfflineMfCase.Codec, ["CodecCompleted"] = value is OfflineMfCase.Codec or OfflineMfCase.CleanPrePermit or OfflineMfCase.UncertainCleanup or OfflineMfCase.RetainedDescendant,
+            ["Mode"] = value == OfflineMfCase.Codec ? "OfflineMf" : "OfflineMfInert",
+            ["PermitIssued"] = value == OfflineMfCase.Codec, ["CodecCompleted"] = value == OfflineMfCase.Codec,
+            ["InertCompleted"] = value is OfflineMfCase.CleanPrePermit or OfflineMfCase.UncertainCleanup or OfflineMfCase.RetainedDescendant,
             ["ResultSucceeded"] = value == OfflineMfCase.Codec, ["CancellationAt"] = value == OfflineMfCase.Cancellation ? 1200 : 0,
             ["PeersAuthenticatedAt"] = 1100, ["HelloAt"] = value == OfflineMfCase.StalledControl ? 0 : 1110,
             ["FramesQueued"] = 1, ["FramesWritten"] = 1, ["FramesAcknowledged"] = 0, ["SubmissionUncertain"] = true, ["DataWriteAt"] = 1120, ["AckReadAt"] = 1130 };

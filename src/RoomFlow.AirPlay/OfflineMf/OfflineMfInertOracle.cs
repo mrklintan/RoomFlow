@@ -47,11 +47,12 @@ public static class OfflineMfInertOracle
             if (!Null("JobTerminationSucceeded") && !Bool("JobTerminationSucceeded")) return false;
             bool killed = !Null("JobTerminationSucceeded") && Bool("JobTerminationSucceeded");
             bool clean = Null("WorkError"); string? phase = r.GetProperty("LastPhase").GetString();
-            if (run.Case != OfflineMfCase.Codec && Bool("PermitIssued")) return false;
+            if (run.Case != OfflineMfCase.Codec && (Bool("PermitIssued") || Bool("CodecCompleted") || r.GetProperty("Mode").GetString() != "OfflineMfInert")) return false;
+            if (run.Case == OfflineMfCase.Codec && (Bool("InertCompleted") || r.GetProperty("Mode").GetString() != "OfflineMf")) return false;
             return run.Case switch
             {
                 OfflineMfCase.Codec => Bool("ResultSucceeded") && Bool("CodecCompleted") && Bool("PermitIssued") && clean && !killed && exits[0].Code == 0,
-                OfflineMfCase.CleanPrePermit or OfflineMfCase.UncertainCleanup => phase == "pre-permit" && Bool("CodecCompleted") && clean && !killed && exits[0].Code == 0,
+                OfflineMfCase.CleanPrePermit or OfflineMfCase.UncertainCleanup => phase == "pre-permit" && Bool("InertCompleted") && clean && !killed && exits[0].Code == 0,
                 OfflineMfCase.StalledControl => phase == "before-resume" && !Bool("CodecCompleted") && !clean && killed && work >= 20000 && exits[0].Code == 0x504f33,
                 OfflineMfCase.StalledData => phase == "data-write" && Int("FramesQueued") == 1 && Int("FramesWritten") == 1 && Int("FramesAcknowledged") == 0 && Bool("SubmissionUncertain") && Tick("AckReadAt") >= Tick("DataWriteAt") && Tick("DataWriteAt") >= Tick("HelloAt") && !Bool("CodecCompleted") && !clean && killed && work >= 20000 && exits[0].Code == 0x504f33,
                 OfflineMfCase.Cancellation => phase == "pre-permit" && !clean && Tick("CancellationAt") >= armed && Tick("CancellationAt") <= stop && work < 20000 &&
