@@ -7,7 +7,7 @@ namespace RoomFlow.AirPlay.OfflineMf;
 
 public sealed record OfflineMfManifest(int Version, string Source, string Workspace, string WindowsBuild,
     string Helper, string Supervisor, string LaunchProfile, uint CreationFlags, int WireFrameBytes, int Frames,
-    ContainmentFile[] Files);
+    int MeasurementsVersion, int Lifecycles, string InputSha256, int InertContractVersion, string[] Policies, ContainmentFile[] Files);
 
 // File inspection only. Holds every exact payload byte without write/delete sharing until cleanup.
 public sealed class OfflineMfPackage : IDisposable
@@ -26,13 +26,18 @@ public sealed class OfflineMfPackage : IDisposable
             var stream = Open(manifest); if (stream.Length is <= 0 or > 131072) throw Invalid();
             byte[] json = new byte[(int)stream.Length]; stream.ReadExactly(json);
             ManifestHash = Convert.ToHexString(SHA256.HashData(json)); if (!ManifestHash.Equals(hash, StringComparison.OrdinalIgnoreCase)) throw Invalid();
+            using (var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 4 })) RejectDuplicateKeys(document.RootElement);
             Manifest = JsonSerializer.Deserialize<OfflineMfManifest>(json, new JsonSerializerOptions
             { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw Invalid();
-            if (Manifest.Version != 1 || !Manifest.Source.Equals(source, StringComparison.OrdinalIgnoreCase) || Manifest.Helper != "roomflow-offline-mf.exe" ||
+            if (Manifest.Version != 3 || !Manifest.Source.Equals(source, StringComparison.OrdinalIgnoreCase) || Manifest.Helper != "roomflow-offline-mf.exe" ||
                 Manifest.Supervisor != "RoomFlow.OfflineMf.exe" || Manifest.WindowsBuild != Environment.OSVersion.VersionString ||
                 Manifest.LaunchProfile != InertLaunchContract.Profile || Manifest.CreationFlags != InertLaunchContract.CreationFlags ||
-                Manifest.WireFrameBytes != 65536 || Manifest.Frames != 8 || Manifest.Files.Length is < 3 or > 512) throw Invalid();
+                Manifest.WireFrameBytes != 65536 || Manifest.Frames != 8 || Manifest.Files.Length is < 3 or > 512 ||
+                Manifest.InertContractVersion != OfflineMfInertContract.Version || !Manifest.Policies.SequenceEqual(Enum.GetValues<OfflineMfCase>().Select(OfflineMfInertContract.Policy)) ||
+                Manifest.MeasurementsVersion != OfflineMfMeasurements.Version || Manifest.Lifecycles != OfflineMfMeasurements.LifecycleCount ||
+                Manifest.InputSha256 != OfflineMfInput.ExpectedSha256 || !Path.IsPathFullyQualified(Manifest.Workspace)) throw Invalid();
             PinnedContainmentPackage.RequireWithin(DirectoryPath, Path.Combine(Manifest.Workspace, "artifacts", "run", "offline-mf"));
+            if (!DirectoryPath.Equals(Path.GetFullPath(Path.Combine(Manifest.Workspace, "artifacts", "run", "offline-mf", Manifest.Source, "win-x64")), StringComparison.OrdinalIgnoreCase)) throw Invalid();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); long total = 0;
             foreach (var f in Manifest.Files)
             {
@@ -56,6 +61,17 @@ public sealed class OfflineMfPackage : IDisposable
         if (Directory.Exists(path) || File.Exists(path)) throw Invalid(); Directory.CreateDirectory(path); return path;
     }
     private FileStream Open(string path) { var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); _locks.Add(f); return f; }
+    private static void RejectDuplicateKeys(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Array) foreach (var value in element.EnumerateArray()) RejectDuplicateKeys(value);
+        if (element.ValueKind != JsonValueKind.Object) return;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!names.Add(property.Name)) throw Invalid();
+            RejectDuplicateKeys(property.Value);
+        }
+    }
     private static void RejectReparse(string path)
     {
         if (!ProcessAccountingContract.IsLocalImagePath(path) || new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed) throw Invalid();

@@ -15,7 +15,7 @@ impl Packet {
         let p=Self(bytes.try_into().unwrap()); let b=&p.0;
         if &b[..8]!=b"RFMF0001" || u32_at(b,12)!=1 ||
             (bootstrap && (p.kind()!=0 || u32_at(b,16)!=0 || i64_at(b,20)!=0)) ||
-            (!bootstrap && (!(1..=6).contains(&p.kind()) || u32_at(b,16)==0 || i64_at(b,20)<=0)) ||
+            (!bootstrap && (!(1..=7).contains(&p.kind()) || u32_at(b,16)==0 || i64_at(b,20)<=0)) ||
             u32_at(b,28)==0 || i64_at(b,32)<=0 || b[40..56].iter().all(|x|*x==0) || b[56..88].iter().all(|x|*x==0) ||
             i64_at(b,172)<=0 || i64_at(b,180)<=0 || u32_at(b,188)==0 || u32_at(b,188) as usize>MAX_INPUT || u32_at(b,188)%4096!=0 { return Err(invalid()); }
         Ok(p)
