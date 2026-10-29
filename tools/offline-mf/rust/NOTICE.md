@@ -1,0 +1,3 @@
+# RoomFlow offline MF helper
+
+GPL-3.0-only. Approved OpenAir/MF source pins and original hashes are recorded in UPSTREAM-PROVENANCE.json; LICENSE is retained. Original OpenAir copyright notices remain. RoomFlow modifications dated 2026-10-27 add the separate supervised offline entry, binary permit/PCM protocol, OS decoder, measured alignment and bounded result. The MF encoder sources remain the pinned research implementation; its native module includes the separately identified decoder extension. No FDK or alternate engine is used. No Windows OS DLL is copied. Private use under ADR0008; no external-distribution or runtime qualification is claimed.

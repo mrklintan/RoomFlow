@@ -26,10 +26,20 @@ Use xUnit `Fact`/`Theory`, descriptive behavior-based method names and requireme
 
 ## Commit & Pull Request Guidelines
 
-History uses `feat:`, `fix:`, `build:` and stage-prefixed subjects. Use focused imperative commits and `stage/pNN-short-name` branches, one stage per PR. Include requirement IDs, behavior, exact SHA, commands/results, evidence and remaining blockers using the PR template.
+History uses `feat:`, `fix:`, `build:` and stage-prefixed subjects. Use focused imperative commits and one work-package branch/PR. Existing P03 PR4 is the documented transition exception. Include requirement IDs, behavior, exact SHA, commands/results, evidence and remaining blockers using the PR template.
 
 ## Agent Workflow & Security
 
-Read [binding workflow](AGENT-WORKFLOW.md), `docs/PRODUCTION.md`, contracts, ADRs and coordination STATE before work. Coder works locally; conductor routes independent review, then obtains the coder’s subsequent final handoff before publishing. Every source change requires renewed review/handoff. Merge requires current-head final approval, green CI and stage gates. Never force-push or push features directly to main. After completed, independently approved and merged P02, proceed to P03 only at the conductor’s stage transition. The user’s 2026-10-26 continuation replaces the earlier pause; concrete audible tests still require readiness for that test. See [ADR 0009](docs/decisions/0009-continue-p03-after-p02.md).
-
-Keep music, raw LAN identifiers and secrets local. Protect credentials with DPAPI. Audible tests require explicit user readiness.
+Read docs/ai/STATE.md first, then the assigned work/WP file and relevant role file.
+Current workflow is AGENT-WORKFLOW.md and docs/ai/adr/0011-project-workflow.md.
+Do not automatically read all production/contracts/ADRs, old coordination STATE, handoffs or archive.
+Fresh independent reviewers must not read coder handoffs, chats or reasoning.
+Model/effort is explicit per assignment: only low/medium/high; high only for the largest/most complex work.
+Coder implements AND tests; reviewer verifies independently; conductor owns consolidated corrections/publication/merge.
+Conductor advances authorized work/tests autonomously in a directly verified ordinary non-elevated terminal.
+Only the exact CURRENT WP phase and reviewed dispatch authorize native work; a launcher is not execution authority.
+For new WPs, approved unchanged coder result goes directly to conductor gates; no acknowledgement-only coder turn.
+Monitor current receipts/CI every five minutes; no duplicate workers or repeated unaffected checks.
+No source/static/CI approval substitutes for native/runtime/hardware proof; consumed once-only scopes stay consumed.
+No secrets/music/raw LAN IDs/private archives in Git. Protect credentials with DPAPI.
+Audible tests require Michael ready for that exact test. No permission/sandbox/account/executor bypass.

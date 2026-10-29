@@ -1,0 +1,9 @@
+{
+  "parentLock": "C:\\Git\\RoomFlow\\tools\\engine-evaluation\\mf-c01\\OpenAir-mf.Cargo.lock",
+  "parentSha256": "2B0F1CC3CEDD72B1587BAC790F50BFC7BEAAAFDC5AE6EA663F2591E3C6E5CDC5",
+  "registryPackages": 28,
+  "ownPackage": "roomflow-offline-mf 0.1.0",
+  "registryChanges": 0,
+  "additionalWindowsFeatures": "Threading, Pipes, Performance; pinned windows 0.54.0 unchanged",
+  "derivedSha256": "00E6472FE2B85B73EAAD8817CF742939DCFE3284BEC3F521071BE3BD8070C1DF"
+}

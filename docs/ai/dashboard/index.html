@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoomFlow · Project monitor</title><meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
+<body><main>
+<header><div class="brand"><span class="mark">RF</span><div><span class="eyebrow">LOCAL PROJECT MONITOR</span><h1>RoomFlow</h1></div></div>
+<div class="actions"><span class="pill" id="connection">Connecting</span><button id="theme" aria-label="Switch color theme">Light mode</button><button id="refresh">Refresh now</button></div></header>
+<div id="alerts" aria-live="polite"></div>
+<section class="hero"><div><span class="eyebrow">PROJECT DELIVERY</span><h2>From code to real sound.</h2><p>Independent reviews. Explicit gates. Progress you can trace.</p></div><div class="sync"><span id="generated">Data not loaded</span><span id="fetched">Not fetched yet</span><strong id="countdown">Next refresh —</strong></div></section>
+<div class="grid"><section class="card"><div class="row"><h3>Work packages</h3><span class="muted">Unweighted completion</span></div><div class="metric"><strong id="totalProgress">—</strong><span id="packageCount">Waiting for status</span></div><progress id="totalBar" max="100" value="0" aria-label="Completed work packages"></progress><p class="note">Package count is not an estimate of remaining engineering time.</p><span class="pill">P00 · P01 · P02 merged</span></section>
+<section class="card" id="budgetCard"><div class="row"><h3>Budget</h3><span class="muted">Token-based estimate</span></div><div class="metric"><strong id="cost">Unknown</strong><span id="budget">Budget not configured</span></div><progress id="budgetBar" max="100" value="0" aria-label="Estimated budget usage"></progress><p class="note" id="costNote">Codex credit use is a separate measurement.</p><span class="pill" id="credits">Codex credits: unknown</span></section></div>
+<section class="card current"><div class="row"><h3>Current job</h3><span class="pill" id="currentStatus">—</span></div><div id="currentContent"><p class="muted">Waiting for status…</p></div><div class="row"><span id="criteriaLabel" class="muted">Acceptance criteria: unknown</span><span id="roundLabel" class="pill">Round unknown</span></div><progress id="criteriaBar" max="100" value="0" aria-label="Current package acceptance criteria"></progress><p class="note">Review rounds are a limit, not a progress measure. Unknown runtime settings stay unknown.</p></section>
+<section class="card"><div class="row"><h3>Delivery plan</h3><span class="muted">All recorded packages</span></div><div class="table-wrap"><table><thead><tr><th>Package</th><th>Deliverable</th><th>Status</th><th>Criteria</th><th>Estimated cost</th></tr></thead><tbody id="packages"></tbody></table></div></section>
+<section class="card"><div class="row"><h3>Job ledger</h3><span class="muted">Saved dispatch receipts</span></div><div class="table-wrap"><table><thead><tr><th>Job / package</th><th>Role</th><th>Model / effort</th><th>Tokens<br><small>input · cached subset · output</small></th><th>Time</th><th>Estimated cost</th><th>Outcome</th></tr></thead><tbody id="jobs"></tbody></table></div></section>
+<footer><span id="scope">Local files only. No AI calls from this page.</span><span>Refresh every 5 minutes · localhost only</span></footer>
+</main></body></html>
