@@ -99,5 +99,46 @@
   "failureRule": "Original failure stops serial dispatch. No retry/reset/replacement; quarantine/death require separately reviewed recovery before a later scope.",
   "literalKernelInterval": "INDETERMINATE",
   "postDeathJobMeasured": false,
-  "ownerResourcesMeasuredAfterDeath": false
+  "ownerResourcesMeasuredAfterDeath": false,
+  "ownerSchema": 2,
+  "stopAcknowledgementRequiredCases": [
+    "CleanPrePermit",
+    "StalledData",
+    "Cancellation",
+    "RetainedDescendant",
+    "UncertainCleanup",
+    "Codec"
+  ],
+  "clockRule": "Exact observed frequency; retained checkpoint run/owner/source/manifest/creation and monotonic order through firststop/release; absent N/A fields explicit zero/null; unknown fields reject",
+  "recoveryContract": "quarantine-recovery-contract.json",
+  "recoveryStatus": "HELD_NOT_AUTHORITY",
+  "executionSequence": [
+    [
+      "CleanPrePermit",
+      "StalledControl",
+      "StalledData",
+      "Cancellation",
+      "HelperCrash",
+      "RetainedDescendant"
+    ],
+    [
+      "UncertainCleanup",
+      "STOP_AND_REVIEW_RECOVERY"
+    ],
+    [
+      "OwnerDeathAfterCreation",
+      "STOP_AND_REVIEW_RECOVERY"
+    ],
+    [
+      "OwnerDeathBeforeResume",
+      "STOP_AND_REVIEW_RECOVERY"
+    ],
+    [
+      "OwnerDeathPrePermit",
+      "STOP_AND_REVIEW_RECOVERY"
+    ],
+    [
+      "Codec_AFTER_ALL_INERT_AND_RECOVERY_ACCEPTANCE"
+    ]
+  ]
 }

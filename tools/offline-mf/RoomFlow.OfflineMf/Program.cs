@@ -10,9 +10,7 @@ try
     if (args.Length == 6 && args[0] == "--observe-reviewed-offline-path")
     {
         if (!Enum.TryParse<OfflineMfCase>(args[5], false, out var value) || !Enum.IsDefined(value) || args[5] != value.ToString()) return 2;
-        using var package = new OfflineMfPackage(args[1], args[2], args[3]);
-        string output = package.Evidence(args[4]);
-        return await new OfflineMfOuterObserver().RunAsync(package, output, value) ? 0 : 4;
+        return await new OfflineMfOuterObserver().RunAsync(args[1], args[2], args[3], args[4], value) ? 0 : 4;
     }
     if (args.Length != 9 || args[0] != "--owned-reviewed-offline-path" ||
         !Enum.TryParse<OfflineMfCase>(args[5], false, out var ownedCase) || !Enum.IsDefined(ownedCase) || args[5] != ownedCase.ToString()) return 2;

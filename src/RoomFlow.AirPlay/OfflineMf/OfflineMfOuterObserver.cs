@@ -20,19 +20,29 @@ public sealed class OfflineMfOuterObserver
     private readonly HashSet<SafeFileHandle> _killAttempted = [];
     private readonly object _sync = new();
     private readonly CancellationTokenSource _stop = new();
-    private readonly ManualResetEventSlim _finished = new();
+    private readonly List<OfflineMfCheckpoint> _checkpoints = [];
     private SafeFileHandle? _owner, _thread;
     private InertProcessIdentity? _ownerIdentity;
-    private bool _forced; private int _started;
+    private volatile bool _forced; private int _started;
     private long _outerStarted, _firstStop, _deathRequested, _deathReturned, _ownerExitAt;
     private int? _ownerCode;
     private long? _ownerExitTime;
     private string? _error;
 
-    public async Task<bool> RunAsync(OfflineMfPackage package, string output, OfflineMfCase value)
+    public async Task<bool> RunAsync(string manifest, string manifestHash, string source, string requestedOutput, OfflineMfCase value)
     {
         if (Interlocked.Exchange(ref _started, 1) != 0) throw new InvalidOperationException("Observer is single-use.");
-        _outerStarted = Stopwatch.GetTimestamp(); // before launch; the entire observation includes ONE cleanup budget
+        _outerStarted = Stopwatch.GetTimestamp();
+        var deadline = new OfflineMfOuterDeadline(_outerStarted, Stopwatch.Frequency, ForceCleanup, () => _stop.Cancel(), () => TerminateCurrentProcess(98));
+        bool accepted;
+        // Package metadata, evidence preparation and package/reference finalization are inside the same hard clock.
+        using (var package = new OfflineMfPackage(manifest, manifestHash, source))
+            accepted = await ObserveAsync(package, package.Evidence(requestedOutput), value, deadline).ConfigureAwait(false);
+        return deadline.Complete() && accepted;
+    }
+
+    private async Task<bool> ObserveAsync(OfflineMfPackage package, string output, OfflineMfCase value, OfflineMfOuterDeadline deadline)
+    {
         string ownerOutput = Path.Combine(output, "owner");
         using var self = OpenProcess(QueryAndSynchronize, false, (uint)Environment.ProcessId); Valid(self);
         var run = new OfflineMfRun(Guid.NewGuid(), value, package.Manifest.Source, package.ManifestHash,
@@ -40,13 +50,6 @@ public sealed class OfflineMfOuterObserver
         OfflineMfInertContract.Write(output, "request", new { Schema = 1, Run = run, Policy = OfflineMfInertContract.Policy(value), OuterStarted = _outerStarted,
             Frequency = Stopwatch.Frequency, WorkMilliseconds = 20000, OneReapMilliseconds = 3000, OwnerMilliseconds = 30000, OuterMilliseconds = 35000,
             Source = package.Manifest.Source, Manifest = package.ManifestHash, AllowCodec = value == OfflineMfCase.Codec });
-        var watchdog = new Thread(() =>
-        {
-            if (_finished.Wait(TimeSpan.FromSeconds(32))) return;
-            ForceCleanup(); _stop.Cancel();
-            if (!_finished.Wait(TimeSpan.FromSeconds(3))) TerminateCurrentProcess(98);
-        }) { IsBackground = true, Name = "Offline path 35-second outer maximum" };
-        watchdog.Start();
         bool accepted = false; TerminationLatch? latch = null; bool replacementDuring = false, replacementAfter = false;
         long? markerBytes = null; string? markerHash = null;
         try
@@ -64,6 +67,7 @@ public sealed class OfflineMfOuterObserver
                     if (checkpoint.Frequency != Stopwatch.Frequency) throw new InvalidDataException("Checkpoint clock mismatch.");
                     latch ??= new TerminationLatch(Path.Combine(ownerOutput, "first-stop.bin"), false);
                     RetainAndCover(package, checkpoint, output);
+                    _checkpoints.Add(checkpoint);
                     if (latch.Read() != 0) throw new InvalidDataException("Stop already latched.");
                     if (value == OfflineMfCase.UncertainCleanup && sequence == 2) replacementDuring = RejectReplacement(package);
                     if (OfflineMfInertContract.DeathPoint(value) == checkpoint.Phase)
@@ -90,7 +94,11 @@ public sealed class OfflineMfOuterObserver
             await ObserveExitsAsync().ConfigureAwait(false);
             if (_deathRequested != 0)
             {
-                accepted = !_forced && _ownerCode == 0x504f33 && latch?.Read() == 0 && _exits.Count == _children.Count &&
+                byte[] marker = File.ReadAllBytes(Path.Combine(package.Manifest.Workspace, "artifacts", "containment-evidence", ".execution.lock"));
+                markerBytes = marker.Length; markerHash = Convert.ToHexString(SHA256.HashData(marker));
+                if (markerBytes != 32) throw new InvalidDataException("Death quarantine marker unavailable.");
+                replacementAfter = RejectReplacement(package);
+                accepted = replacementAfter && !_forced && _ownerCode == 0x504f33 && latch?.Read() == 0 && _exits.Count == _children.Count &&
                     _exits.All(x => x.Code == 0x504f33 && x.ObservedAt >= _deathRequested && x.ReleasedAt >= x.ObservedAt &&
                         Stopwatch.GetElapsedTime(_deathRequested, x.ReleasedAt) <= TimeSpan.FromSeconds(3));
             }
@@ -104,7 +112,7 @@ public sealed class OfflineMfOuterObserver
                     if (markerBytes != 32) throw new InvalidDataException("Persistent quarantine marker unavailable.");
                 }
                 accepted = !_forced && OfflineMfInertOracle.ValidateOwner(File.ReadAllBytes(Path.Combine(ownerOutput, "supervisor-result.json")),
-                    run, _ownerCode, _exits.ToArray(), replacementDuring, replacementAfter);
+                    run, _ownerCode, _exits.ToArray(), replacementDuring, replacementAfter, _checkpoints, Stopwatch.Frequency, _ownerExitAt);
             }
         }
         catch (Exception error) { _error = error.GetType().Name; accepted = false; }
@@ -119,8 +127,8 @@ public sealed class OfflineMfOuterObserver
             long stopLatch = latch?.Read() ?? -1; latch?.Dispose();
             foreach (var child in _children) child.Handle.Dispose();
             _owner?.Dispose(); _thread?.Dispose(); long released = Stopwatch.GetTimestamp();
-            _finished.Set(); watchdog.Join(1000);
-            accepted &= !_forced && Stopwatch.GetElapsedTime(_outerStarted, released) <= TimeSpan.FromSeconds(35);
+            self.Dispose();
+            accepted &= !_forced && !deadline.Forced && Stopwatch.GetElapsedTime(_outerStarted, released) <= TimeSpan.FromSeconds(35);
             OfflineMfInertContract.Write(output, "outer-result", new { Schema = 1, Run = run, AcceptedObservedScopeOnly = accepted, Error = _error,
                 OuterStarted = _outerStarted, FirstStop = _firstStop, Frequency = Stopwatch.Frequency, ReleasedAt = released,
                 Owner = _ownerIdentity, OwnerCode = _ownerCode, OwnerExitTime = _ownerExitTime, OwnerExitObservedAt = _ownerExitAt,
@@ -188,9 +196,9 @@ public sealed class OfflineMfOuterObserver
     private void StopAt(long at) => Interlocked.CompareExchange(ref _firstStop, at, 0);
     private void ForceCleanup()
     {
+        _forced = true; StopAt(Stopwatch.GetTimestamp());
         lock (_sync)
         {
-            _forced = true; StopAt(Stopwatch.GetTimestamp());
             foreach (var handle in _children.Select(c => c.Handle).Append(_owner).OfType<SafeFileHandle>())
             {
                 if (handle.IsClosed || WaitForSingleObject(handle, 0) == 0 || !_killAttempted.Add(handle)) continue;

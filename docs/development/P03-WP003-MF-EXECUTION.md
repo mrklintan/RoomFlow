@@ -118,3 +118,10 @@ Product capture/engine/stereo seams are unmodified and unavailable. Existing pai
 remains one logical receiver/common stereo timeline. Offline acceptance cannot prove
 Windows system-audio transfer, real speaker L/R or P03 completion. Later work follows
 actual prerequisite acceptance and its own reviewed implementation/dispatch.
+
+
+mf-r03 preserves all numerical thresholds/input and F1 first-failure semantics.
+Its complete owner schema2, authenticated stop receipt, absolute independent outer
+clock and HELD exact recovery sequence are in P03-WP003-INERT-DELTA.md. No codec
+activation precedes affected inert actual acceptance and four independently accepted
+recoveries. Missing original retained observer-exit evidence blocks recovery.

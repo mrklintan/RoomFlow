@@ -1,4 +1,4 @@
-# WP-003 mf-r02: held offline-path delta
+# WP-003 mf-r03: held offline-path delta
 
 This is implementation and a frozen future execution contract, NOT execution
 authority or actual acceptance. `inert-contract.json` and manifest v3 bind the
@@ -89,8 +89,8 @@ dispatch. Start with nonquarantining cases. Any unexpected result stops the seri
 dispatch without repair/reclassification. Death and UncertainCleanup intentionally
 leave the GLOBAL shared durable exclusion occupied. They MUST end their execution
 segment: another case needs separately reviewed recovery of that exact exclusion,
-with independent original acceptance. No reset/recovery implementation or implicit
-authorization is included. In particular this package cannot simply run all ten
+with independent original acceptance. The HELD recovery procedure below supplies
+no implicit authorization. In particular this package cannot simply run all ten
 cases in a loop or automatically proceed to MF after a death case.
 
 Independent actual acceptance of this affected delta, unchanged-source review,
@@ -101,3 +101,91 @@ files under shared Containment/Helper are unchanged; no historical18-case rerun
 or consumed-scope renewal is proposed. New hashes invalidate offline owner/helper/
 assembly/package runtime claims. No codec/system-audio/HomePod/stereo/P03 claim is
 made by this deliverable, by pure tests or by its static package.
+
+
+## mf-r03 deadlines, complete originals and control acknowledgement
+
+The outer timer is armed before package inspection/evidence preparation/native
+metadata. Two dedicated workers use the recorded absolute QPC deadlines: one
+begins retained-handle cleanup at32s; the other terminates the observer at35s
+independently of observation locks, Flush(true), native metadata, synchronous
+cleanup, cancellation callbacks and finalization. Cancellation has its own worker.
+Completion is signalled only after original publication, all retained references
+and package file locks are disposed. Forced cleanup can never qualify. These
+scheduling controls are pure tests; actual OS scheduling/containment remains held.
+
+OwnerSchema2 is an exact required field set, including required nulls/zeros for
+nonapplicable fields and no unknown/duplicate keys (including nested records).
+Baseline must be successful0/0/0/error0, CreatedJob successful1/1/0/error0;
+final bracketing accounting and complete empty PID inventory retain their frozen
+lifetime criteria. The same-run retained checkpoints bind owner/source/manifest,
+frequency, arming, sequence, identities and chronology. Every Hello/authentication,
+permit/write/credit-read/cancel tick precedes first stop; stop and releases fit the
+original ONE3s. Inactive data/permit/cancel/leaf fields are explicitly zero/null.
+ResultSucceeded reconciles actual completion, natural exit, work deadline and
+logical cleanup: CleanPrePermit and Codec true; expected injected failures,
+RetainedDescendant and intentional uncertainty false. Work/codec/native/shutdown
+errors cannot be hidden in successful originals. Missing/defaulted contradictions
+are rejected, including the independent review's actual accepted counterexamples.
+
+Cleanup requests cancellation and settles the previous control reader within the
+original remaining reap clock. Without waiting for data I/O or cancellation
+callbacks, it then sends Stop and reads exactly
+one bounded192-byte Stopped from the independent control pipe, checks full binding
+and kind, and retains send/receive QPC, owner/child identities, binding hash and
+packet hash. StopStatus=Observed plus receipt is required for CleanPrePermit,
+StalledData, Cancellation, RetainedDescendant, UncertainCleanup and later Codec.
+Missing/wrong/stale/late acknowledgements retain StopStatus=Unavailable plus error
+and cannot qualify, even if physical cleanup succeeds. StalledControl and
+HelperCrash have NotApplicable/null receipt/zero send, as do uncompleted death
+prefixes (no owner result is invented). The watchdog preserves the existing250ms
+grace after firststop on deadline too; a stalled control exchange still cannot defer the independent Job kill. Control exchange is bounded150ms within ONE3s; failure does
+not suppress retained-handle/Job cleanup. Stopped asserts control receipt only,
+never native call interruption or data acceptance.
+
+## HELD exact quarantine recovery and practical sequence
+
+`quarantine-recovery-contract.json` and `Recover-Quarantine.ps1` are packaged
+source for independent review. Neither is executed by startup, owner, observer,
+builder or tests. All prepared recovery scopes have allowRecovery=false. A future
+conductor must issue one separately reviewed, pinned authorization per original
+run after independent APPROVED_EXACT_QUARANTINE_RECOVERY_PREUSE. Authorization
+binds source, run, case, manifest, exact32-byte marker SHA256, acceptance report
+path/hash and fresh local recovery output. It cannot recover any other case.
+
+First dispatch the six nonquarantining scopes serially, stopping at the first
+unexpected result. Then dispatch UncertainCleanup, stop, recover only after its
+independent actual/recovery preuse acceptance, and independently accept the recovery
+receipt before the next segment. Do the same separately for each of the three
+instrumented deaths. Only after all four recoveries and all ten inert original
+acceptances can the separately reviewed Codec scope become eligible. This is a
+held sequence, never an automatic execution loop or a renewed historical scope.
+
+The reviewed outer dispatch MUST retain its direct original observer launch handle
+before metadata, through signalled exit/exitcode/FILETIME and reference release,
+and preserve those observations for independent acceptance. Recovery requires that
+outer identity plus retained owner and every child in the last complete covered
+checkpoint. PID absence, a matching image, elapsed time, released process references
+alone or a later reopen never establish these facts. The script rechecks pinned
+request/launch/outer-result/coverage originals and reconciles independently accepted
+process rows against them. All observations/I/O must be settled and every process
+exited; no untracked process/handle uncertainty is recoverable. Death originals
+retain marker length/hash and replacement rejection after the owner exits, just as
+intentional uncertainty does. Post-death Job/resources remain unmeasured.
+
+Only that later one-use invocation creates its fresh consumed receipt, acquires the
+EXACT marker with FileMode.Open and FileShare.None, verifies unchanged32 bytes/hash,
+retains pre-marker bytes, then truncates/flushtodisk the SAME exclusive file object.
+It never deletes/recreates the file, kills processes, expands rights, reopens PIDs,
+changes accounts or starts a replacement. It retains post-marker and result pins;
+any failure leaves the attempt consumed and later execution held. Independent
+recovery-result acceptance is required before the next scope. No recovery authority,
+consumption, marker write/reset or runtime cleanup occurred during implementation.
+
+Technical limit: there are no actual mf-r03 run/marker/retained outer-exit originals
+yet. If future dispatch fails to retain its observer handle/settled original set,
+reliable recovery cannot be established from this package's child observations
+alone. That segment and every later case/Codec MUST stay held; do not substitute
+PID discovery or fabricate post-death resource proof. The outer-dispatch retention
+requirement and independent acceptance are explicit prerequisites, not extra
+Michael confirmation or permission for routine development.

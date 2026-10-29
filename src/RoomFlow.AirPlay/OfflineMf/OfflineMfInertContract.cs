@@ -35,11 +35,13 @@ public static class OfflineMfInertContract
     {
         int count = Children(run.Case, c.Phase);
         string phase = sequence switch { 0 => "after-creation", 1 => "before-resume", 2 => "pre-permit", 3 => "data-write", _ => "" };
-        if (c.Run != run || c.Owner != owner || c.Sequence != sequence || c.Phase != phase || phase == "" ||
+        if (c.Run is null || c.Owner is null || c.Children is null || c.Before is null || c.After is null || c.Pids is null || c.Pids.Pids is null ||
+            c.ArmedAt <= 0 || c.OwnerStartedAt <= 0 || c.Frequency > 10_000_000_000 ||
+            c.Run != run || c.Owner != owner || c.Sequence != sequence || c.Phase != phase || phase == "" ||
             c.Frequency <= 0 || c.At < c.ArmedAt || c.ArmedAt < c.OwnerStartedAt || now < c.At ||
             (now - c.At) / (double)c.Frequency > .5 || (now - c.ArmedAt) / (double)c.Frequency >= 19 ||
             (now - c.OwnerStartedAt) / (double)c.Frequency >= 29 || c.FirstStop != 0 || c.PermitIssued ||
-            c.Children.Length != count || c.Children.Distinct().Count() != count || c.Children.Any(x => x.ProcessId <= 0 || x.CreationTime <= 0) ||
+            c.Children.Length != count || c.Children.Select(x => x.ProcessId).Distinct().Count() != count || c.Children.Any(x => x.ProcessId <= 0 || x.ProcessId == owner.ProcessId || x.ProcessId == run.Observer.ProcessId || x.CreationTime < owner.CreationTime) ||
             !c.Before.Succeeded || !c.After.Succeeded || !c.Pids.Succeeded || c.Before.NativeError != 0 || c.After.NativeError != 0 || c.Pids.NativeError != 0 ||
             c.Before.TotalProcesses != count || c.After.TotalProcesses != count || c.Before.ActiveProcesses != count || c.After.ActiveProcesses != count ||
             c.Before.LimitTerminated != 0 || c.After.LimitTerminated != 0 || c.Pids.Assigned != count || c.Pids.Listed != count ||

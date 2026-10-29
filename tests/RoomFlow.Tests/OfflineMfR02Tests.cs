@@ -88,8 +88,8 @@ public sealed class OfflineMfR02Tests
         bool killed = deadline || value == OfflineMfCase.RetainedDescendant;
         int exit = killed ? 0x504f33 : value == OfflineMfCase.HelperCrash ? 17 : 0;
         long stop = deadline ? 21000 : 1200; int count = value == OfflineMfCase.RetainedDescendant ? 2 : 1;
-        var exits = new List<OfflineMfRetainedExit> { new(Root, 1100, stop + 30, exit, 10000, stop + 40) };
-        if (count == 2) exits.Add(new(Leaf, 1150, stop + 30, exit, 10000, stop + 40));
+        var exits = new List<OfflineMfRetainedExit> { new(Root, 1055, stop + 30, exit, 10000, stop + 40) };
+        if (count == 2) exits.Add(new(Leaf, 1125, stop + 30, exit, 10000, stop + 40));
         var r = new Dictionary<string, object?> { ["Run"] = run, ["Source"] = run.Source, ["Manifest"] = run.Manifest, ["AudioQualified"] = false,
             ["PhysicalCleanupConfirmed"] = true, ["CleanupError"] = null, ["CleanupNativeError"] = 0, ["FinalAccountingRejection"] = null,
             ["ExecutionExclusionError"] = null, ["JobTerminationError"] = 0, ["ReturnedTerminationError"] = 0, ["ReturnedTerminationSucceeded"] = null,
@@ -100,28 +100,58 @@ public sealed class OfflineMfR02Tests
             ["Leaf"] = count == 2 ? Leaf : null, ["LeafExit"] = count == 2 ? exit : null, ["LeafExitTime"] = count == 2 ? 10000 : null,
             ["FinalBefore"] = new JobAccountingQuery(true, (uint)count, 0, 0, 0), ["FinalAfter"] = new JobAccountingQuery(true, (uint)count, 0, 0, 0),
             ["FinalPids"] = new JobPidQuery(true, 0, 0, 4, 8, [], 0), ["JobTerminationSucceeded"] = killed ? true : null,
-            ["WorkError"] = deadline || value is OfflineMfCase.Cancellation or OfflineMfCase.HelperCrash ? "ExpectedFailure" : null,
+            ["WorkError"] = deadline ? "OperationCanceledException" : value == OfflineMfCase.Cancellation ? "OperationCanceledException" : value == OfflineMfCase.HelperCrash ? "EndOfStreamException" : null,
             ["LastPhase"] = value == OfflineMfCase.StalledControl ? "before-resume" : value == OfflineMfCase.StalledData ? "data-write" : "pre-permit",
             ["Mode"] = value == OfflineMfCase.Codec ? "OfflineMf" : "OfflineMfInert",
             ["PermitIssued"] = value == OfflineMfCase.Codec, ["CodecCompleted"] = value == OfflineMfCase.Codec,
             ["InertCompleted"] = value is OfflineMfCase.CleanPrePermit or OfflineMfCase.UncertainCleanup or OfflineMfCase.RetainedDescendant,
-            ["ResultSucceeded"] = value == OfflineMfCase.Codec, ["CancellationAt"] = value == OfflineMfCase.Cancellation ? 1200 : 0,
+            ["ResultSucceeded"] = value is OfflineMfCase.Codec or OfflineMfCase.CleanPrePermit, ["CancellationAt"] = value == OfflineMfCase.Cancellation ? 1200 : 0,
             ["PeersAuthenticatedAt"] = 1100, ["HelloAt"] = value == OfflineMfCase.StalledControl ? 0 : 1110,
-            ["FramesQueued"] = 1, ["FramesWritten"] = 1, ["FramesAcknowledged"] = 0, ["SubmissionUncertain"] = true, ["DataWriteAt"] = 1120, ["AckReadAt"] = 1130 };
+            ["FramesQueued"] = value == OfflineMfCase.Codec ? 8 : value == OfflineMfCase.StalledData ? 1 : 0, ["FramesWritten"] = value == OfflineMfCase.Codec ? 8 : value == OfflineMfCase.StalledData ? 1 : 0, ["FramesAcknowledged"] = value == OfflineMfCase.Codec ? 8 : 0, ["SubmissionUncertain"] = value == OfflineMfCase.StalledData, ["DataWriteAt"] = value is OfflineMfCase.Codec or OfflineMfCase.StalledData ? 1140 : 0, ["AckReadAt"] = value is OfflineMfCase.Codec or OfflineMfCase.StalledData ? 1150 : 0 };
+        var points = Enumerable.Range(0, value == OfflineMfCase.StalledControl ? 2 : value == OfflineMfCase.StalledData ? 4 : 3)
+            .Select(i => Point(value, i) with { At = new long[] { 1050, 1060, 1120, 1130 }[i] }).ToArray();
+        r["PermitIssuedAt"] = value == OfflineMfCase.Codec ? 1130 : 0; r["OwnerSchema"] = 2; r["OwnerStartedAt"] = 900; r["Owner"] = Owner;
+        r["Baseline"] = new JobAccountingQuery(true, 0, 0, 0, 0); r["CreatedJob"] = new JobAccountingQuery(true, 1, 1, 0, 0);
+        foreach (string key in new[] { "WorkNativeError", "CodecErrorStage", "CodecHresult", "CodecShutdownHresult", "CodecErrorCycle", "ExecutionExclusionHresult", "StopError" }) r[key] = null;
+        r["PermitBindingSha256"] = new string('D', 64);
+        bool stopRequired = OfflineMfStopExchange.Required(value);
+        r["StopStatus"] = stopRequired ? "Observed" : "NotApplicable"; r["StopSentAt"] = stopRequired ? stop + 1 : 0;
+        r["StopReceipt"] = stopRequired ? new OfflineMfStopReceipt(stop + 1, stop + 2, Root, Owner, new('D', 64), new('E', 64)) : null;
         int ownerExit = quarantine || deadline || value is OfflineMfCase.Cancellation or OfflineMfCase.HelperCrash ? 3 : 0;
-        bool Check(byte[] bytes) => OfflineMfInertOracle.ValidateOwner(bytes, run, ownerExit, exits.ToArray(), quarantine, quarantine);
+        bool Check(byte[] bytes) => OfflineMfInertOracle.ValidateOwner(bytes, run, ownerExit, exits.ToArray(), quarantine, quarantine, points, 1000, stop + 25);
         var good = JsonSerializer.SerializeToUtf8Bytes(r, OfflineMfInertContract.Json); Assert.True(Check(good));
-        foreach (string key in new[] { "Run", "Source", "Frequency", "FirstStop", "PhysicalCleanupConfirmed", "ActualRootExit", "FinalBefore", "PeersAuthenticatedAt" })
+        foreach (string key in r.Keys.ToArray())
         {
             var bad = JsonNode.Parse(good)!.AsObject(); bad.Remove(key); Assert.False(Check(Encoding.UTF8.GetBytes(bad.ToJsonString())));
         }
-        foreach (var change in new (string, object?)[] { ("Frequency", 0), ("AudioQualified", true), ("PhysicalCleanupConfirmed", false), ("ActualRootExit", 99),
+        foreach (var change in new (string, object?)[] { ("WorkError", "UnrecognizedFailure"), ("ChildCreated", 301), ("Owner", Root), ("OwnerStartedAt", 1100),
+            ("PermitIssuedAt", stop + 100000), ("CancellationAt", stop + 100000), ("StopReceipt", null),
+            ("StopReceipt", new OfflineMfStopReceipt(stop + 1, stop + 11, Root, Owner, new('D', 64), new('E', 64))),
+            ("StopReceipt", new OfflineMfStopReceipt(stop + 1, stop + 2, Leaf, Owner, new('D', 64), new('E', 64))),
+            ("StopReceipt", new OfflineMfStopReceipt(stop + 1, stop + 2, Root, Owner, new('A', 64), new('E', 64))),
+            ("UnknownObservation", true), ("Baseline", new JobAccountingQuery(false, 99, 99, 99, 5)),
+            ("CreatedJob", new JobAccountingQuery(true, 1, 0, 0, 0)), ("ResultSucceeded", !(bool)r["ResultSucceeded"]!),
+            ("HelloAt", stop + 100000), ("PeersAuthenticatedAt", stop + 100000), ("DataWriteAt", stop + 100000), ("AckReadAt", stop + 100001),
+            ("StopStatus", "Unavailable"), ("StopReceipt", new OfflineMfStopReceipt(stop - 1, stop, Root, Owner, new('D', 64), new('E', 64))),
+            ("Frequency", 0), ("AudioQualified", true), ("PhysicalCleanupConfirmed", false), ("ActualRootExit", 99),
             ("JobTerminationSucceeded", false), ("ReapMilliseconds", 3001), ("FinalPids", new JobPidQuery(true, 1, 1, 4, 16, [30], 0)) })
         {
+            if (change.Item1 == "StopReceipt" && change.Item2 is null && !stopRequired) continue;
             var bad = new Dictionary<string, object?>(r) { [change.Item1] = change.Item2 };
             Assert.False(Check(JsonSerializer.SerializeToUtf8Bytes(bad, OfflineMfInertContract.Json)));
         }
-        Assert.False(OfflineMfInertOracle.ValidateOwner(good, run, ownerExit, [], quarantine, quarantine));
-        if (quarantine) Assert.False(OfflineMfInertOracle.ValidateOwner(good, run, 3, exits.ToArray(), true, false));
+        foreach (string record in new[] { "Run", "Owner", "Baseline", "CreatedJob", "FinalBefore", "FinalPids", "FinalAfter" })
+        {
+            var original = JsonNode.Parse(good)!.AsObject();
+            foreach (string field in original[record]!.AsObject().Select(x => x.Key).ToArray())
+            {
+                var bad = JsonNode.Parse(good)!.AsObject(); bad[record]!.AsObject().Remove(field);
+                Assert.False(Check(Encoding.UTF8.GetBytes(bad.ToJsonString())));
+            }
+            original[record]!["UnknownObservation"] = true;
+            Assert.False(Check(Encoding.UTF8.GetBytes(original.ToJsonString())));
+        }
+        Assert.False(OfflineMfInertOracle.ValidateOwner(good, run, ownerExit, [], quarantine, quarantine, points, 1000, stop + 25));
+        if (quarantine) Assert.False(OfflineMfInertOracle.ValidateOwner(good, run, 3, exits.ToArray(), true, false, points, 1000, stop + 25));
     }
 }

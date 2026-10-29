@@ -56,7 +56,8 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
         private int? _leafExit; private long? _leafExitTime;
         private int _checkpointSequence; private string _output = "";
         private string? _lastPhase; private bool _permitIssued; private long _cancelAt;
-        private long _peersAt, _helloAt, _writeAt, _ackReadAt;
+        private long _peersAt, _helloAt, _writeAt, _ackReadAt, _stopSentAt, _permitAt;
+        private OfflineMfStopReceipt? _stopReceipt; private string? _stopError;
         private int _queued, _written, _acknowledged; private bool _uncertainSubmission;
         private NamedPipeServerStream? _control, _data;
         private readonly CancellationTokenSource _work = new();
@@ -93,7 +94,7 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
                     {
                         long stop = _budget.FirstStop;
                         if (stop == 0 && (caller.IsCancellationRequested || Stopwatch.GetElapsedTime(_armed) >= TimeSpan.FromSeconds(20)))
-                        { StartStop(); Kill(); _ = _work.CancelAsync(); }
+                        { StartStop(); _ = _work.CancelAsync(); }
                         else if (stop != 0 && Stopwatch.GetElapsedTime(stop) >= TimeSpan.FromMilliseconds(250)) Kill();
                     }
                 }) { IsBackground = true, Name = "RoomFlow OfflineMf independent parent deadline" };
@@ -193,7 +194,7 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
                 throw new InvalidDataException("Stalled data unexpectedly completed.");
             }
             admission.Permit(OfflineMfKind.OfflineMf, binding, Stopwatch.GetTimestamp());
-            _permitIssued = true;
+            _permitIssued = true; _permitAt = Stopwatch.GetTimestamp();
             await _control.WriteAsync(binding.Encode(OfflineMfKind.OfflineMf), token).ConfigureAwait(false);
             var ready = await ReadAsync(_control, token).ConfigureAwait(false);
             if (ready.Kind != OfflineMfKind.Ready || ready.Binding != binding) throw new InvalidDataException("Offline MF Ready rejected.");
@@ -323,15 +324,25 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
             StartStop();
             try
             {
-                if (_control?.IsConnected == true && _binding is not null)
-                {
-                    using var soft = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
-                    try { await _control.WriteAsync(_binding.Encode(OfflineMfKind.Stop), soft.Token).ConfigureAwait(false); } catch { }
-                }
-                await _work.CancelAsync().WaitAsync(Remaining).ConfigureAwait(false);
-                if (_io is not null) { try { await _io.WaitAsync(Remaining).ConfigureAwait(false); } catch { } }
+                // Settle any previous CONTROL reader before starting a single Stop/Stopped exchange.
+                // Cancellation does not share the data backpressure path; every wait uses the original remaining clock.
+                Task cancellation = _work.CancelAsync();
                 if (_completion is not null) { try { await _completion.WaitAsync(Remaining).ConfigureAwait(false); } catch { } }
-                if (_io?.IsCompleted == false || _completion?.IsCompleted == false) throw new IOException("Offline MF I/O did not drain.");
+                if (_completion?.IsCompleted == false) throw new IOException("Offline MF control reader did not drain.");
+                if (OfflineMfStopExchange.Required(run.Case))
+                {
+                    try
+                    {
+                        if (_control?.IsConnected != true || _binding is null || _helloAt == 0) throw new IOException("Stop control unavailable.");
+                        using var soft = new CancellationTokenSource(TimeSpan.FromMilliseconds(Math.Max(1, Math.Min(150, Remaining.TotalMilliseconds))));
+                        _stopReceipt = await OfflineMfStopExchange.ExchangeAsync(_control, _binding, _budget!.FirstStop,
+                            at => _stopSentAt = at, soft.Token).WaitAsync(Remaining).ConfigureAwait(false);
+                    }
+                    catch (Exception error) { _stopError = error.GetType().Name; } // retain independently; physical cleanup must continue
+                }
+                await cancellation.WaitAsync(Remaining).ConfigureAwait(false);
+                if (_io is not null) { try { await _io.WaitAsync(Remaining).ConfigureAwait(false); } catch { } }
+                if (_io?.IsCompleted == false) throw new IOException("Offline MF data I/O did not drain.");
                 while (_process is not null && WaitForSingleObject(_process, 0) != 0 && Remaining > TimeSpan.Zero) await Task.Delay(1).ConfigureAwait(false);
                 if (_process is not null)
                 {
@@ -372,10 +383,13 @@ public sealed class OfflineMfSupervisor(HelperOwnershipGate ownership)
         }
         public void Save(string output, bool physicalCleanup, bool reaped, bool executionReleased, Exception? executionError) => File.WriteAllText(Path.Combine(output, "supervisor-result.json"), JsonSerializer.Serialize(new
         {
+            OwnerSchema = 2, OwnerStartedAt = ownerStartedAt, Owner = _binding is null ? null : new InertProcessIdentity(_binding.ParentPid, _binding.ParentCreated),
+            StopStatus = !OfflineMfStopExchange.Required(run.Case) ? "NotApplicable" : _stopReceipt is not null ? "Observed" : "Unavailable",
+            StopSentAt = _stopSentAt, StopReceipt = _stopReceipt, StopError = _stopError,
             Run = run, PhysicalCleanupConfirmed = physicalCleanup, IntentionalUncertainty = run.Case == OfflineMfCase.UncertainCleanup,
             PeersAuthenticatedAt = _peersAt, HelloAt = _helloAt, DataWriteAt = _writeAt, AckReadAt = _ackReadAt,
             FramesQueued = _queued, FramesWritten = _written, FramesAcknowledged = _acknowledged, SubmissionUncertain = _uncertainSubmission,
-            LastPhase = _lastPhase, PermitIssued = _permitIssued, CancellationAt = _cancelAt, Leaf = _leafIdentity, LeafExit = _leafExit, LeafExitTime = _leafExitTime,
+            LastPhase = _lastPhase, PermitIssued = _permitIssued, PermitIssuedAt = _permitAt, CancellationAt = _cancelAt, Leaf = _leafIdentity, LeafExit = _leafExit, LeafExitTime = _leafExitTime,
             Source = package.Manifest.Source, Manifest = package.ManifestHash, Mode = run.Case == OfflineMfCase.Codec ? "OfflineMf" : "OfflineMfInert",
             CodecCompleted = run.Case == OfflineMfCase.Codec && _completed, InertCompleted = run.Case != OfflineMfCase.Codec && _completed,
             ResultSucceeded = reaped && executionReleased && executionError is null && OfflineMfCleanup.SuccessfulExit(_completed, _exitCode, _jobKilled, _returnedKilled, _budget?.FirstStop ?? 0, _budget?.WorkDue ?? 0),
