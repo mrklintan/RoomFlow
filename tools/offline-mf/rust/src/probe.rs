@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::sync::atomic::{AtomicBool,Ordering};
 use crate::{mf_native::{Native,MfSession},encoded::AacEncoderError};
-pub struct ProbeFailure { pub stage: &'static str, pub hresult: Option<i32>, pub shutdown_hresult: Option<i32>, pub cycle: usize }
-impl ProbeFailure { fn at(stage:&'static str,e:AacEncoderError)->Self{Self{stage,hresult:e.1,shutdown_hresult:None,cycle:0}} fn local(stage:&'static str)->Self{Self{stage,hresult:None,shutdown_hresult:None,cycle:0}} }
+pub struct ProbeFailure { pub stage: &'static str, pub hresult: Option<i32>, pub shutdown_hresult: Option<i32>, pub cycle: usize, pub failed_metrics: Option<String> }
+impl ProbeFailure { fn at(stage:&'static str,e:AacEncoderError)->Self{Self{stage,hresult:e.1,shutdown_hresult:None,cycle:0,failed_metrics:None}} fn local(stage:&'static str)->Self{Self{stage,hresult:None,shutdown_hresult:None,cycle:0,failed_metrics:None}} }
+
+impl ProbeFailure {
+ pub fn report(&self)->Vec<u8>{
+  format!("{{\"version\":2,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":false,\"cycle\":{},\"errorStage\":\"{}\",\"hresult\":{},\"shutdownHresult\":{},\"failedCycleMetrics\":{},\"audioQualified\":false}}",
+   env!("ROOMFLOW_SOURCE_SHA"),self.cycle,self.stage,self.hresult.map_or("null".into(),|x|x.to_string()),
+   self.shutdown_hresult.map_or("null".into(),|x|x.to_string()),self.failed_metrics.as_deref().unwrap_or("null")).into_bytes()
+ }
+}
 
 pub const LIFECYCLES: usize = 3;
 
@@ -38,7 +46,7 @@ fn complete_after_shutdown<T>(primary:Result<T,ProbeFailure>,shutdown:impl FnOnc
  match (primary,secondary){
   (Ok(value),None)=>Ok(value),
   (Err(mut error),code)=>{error.shutdown_hresult=code;Err(error)},
-  (Ok(_),Some(code))=>Err(ProbeFailure{stage:"PlatformShutdown",hresult:None,shutdown_hresult:Some(code),cycle:0}),
+  (Ok(_),Some(code))=>Err(ProbeFailure{stage:"PlatformShutdown",hresult:None,shutdown_hresult:Some(code),cycle:0,failed_metrics:None}),
  }
 }
 fn run_codec(input:&[u8],cancel:&AtomicBool,session:&MfSession,index:usize)->Result<String,ProbeFailure>{
@@ -82,6 +90,7 @@ fn run_codec(input:&[u8],cancel:&AtomicBool,session:&MfSession,index:usize)->Res
   decoder.timeline.first.ok_or_else(||ProbeFailure::local("FrameAccounting"))?,decoder.timeline.end,left_support,right_support,
   input_frames-left_support,input_frames-right_support,decoded_frames-left_support,decoded_frames-right_support,
   ll,rr,lr,rl,lag_l,lag_r,candidate);
+ if !candidate { let mut error=ProbeFailure::local("Metrics");error.failed_metrics=Some(report);return Err(error); }
  Ok(report)
 
 }
@@ -155,7 +164,7 @@ pub fn alignment(input:&[u8],output:&[u8],a:usize,b:usize)->(f64,i32){
  }
  #[test]fn shutdown_seam_rejects_success_and_preserves_both_failures(){
   for primary in [None,Some("EncoderInit"),Some("Decode")]{for secondary in [None,Some(-2147467259)]{
-   let mut calls=0;let result=complete_after_shutdown(primary.map_or(Ok(7),|stage|Err(ProbeFailure{stage,hresult:Some(-1072875852),shutdown_hresult:None,cycle:0})),||{calls+=1;secondary.map_or(Ok(()),Err)});
+   let mut calls=0;let result=complete_after_shutdown(primary.map_or(Ok(7),|stage|Err(ProbeFailure{stage,hresult:Some(-1072875852),shutdown_hresult:None,cycle:0,failed_metrics:None})),||{calls+=1;secondary.map_or(Ok(()),Err)});
    assert_eq!(calls,1);match(primary,secondary,result){(None,None,Ok(7))=>{},(p,s,Err(e))=>{assert_eq!(e.stage,p.unwrap_or("PlatformShutdown"));assert_eq!(e.hresult,p.map(|_|-1072875852));assert_eq!(e.shutdown_hresult,s);},_=>panic!("shutdown outcome lost")}
   }}
  }

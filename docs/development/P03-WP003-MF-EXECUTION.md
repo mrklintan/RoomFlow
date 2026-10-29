@@ -8,7 +8,7 @@ system capture, networking nor speaker output. Generated `held-execution.json` h
 ## Numerical and lifecycle contract
 
 `tools/offline-mf/probe-contract.json` freezes numerical/resource criteria. Manifest
-v2 binds measurement schema2, three lifecycles and the exact synthetic input hash.
+v3 binds measurement schema2, three lifecycles and the exact synthetic input hash.
 Input is491520bytes/122880 stereo frames: independent filtered deterministic L/R
 sequences, silence and isolated low-amplitude opposite-channel impulses. No capture,
 private music or signal payload is written to package/evidence.
@@ -17,7 +17,12 @@ Each cycle creates a new MTA/MF session, encoder and decoder, submits all input 
 1024-frame blocks while preserving transform state, drains both, releases media
 objects/transforms, and performs ONE checked MFShutdown before COM release. All
 three ordered cycles must succeed. First failure stops repetition, retaining its
-zero-based cycle, stage, primary HRESULT and independent shutdown HRESULT. No
+zero-based cycle, stage, primary HRESULT and independent shutdown HRESULT. Numerical
+failures use stage Metrics and retain the complete bounded failedCycleMetrics object;
+other failures require that field to be null. Exactly ONE checked shutdown runs
+for the failed numerical cycle BEFORE repetition stops; subsequent sessions cannot
+replace that original. Parent independently validates the failed-cycle fields and
+recomputes the verdict; no success flag or label can replace measured evidence. No
 cycle is retried/replaced. The same parent20s covers transport, all cycles and metrics.
 
 Actual encoder input/output and decoder input/output types are queried/validated:
@@ -48,7 +53,9 @@ Retain creation-time JOB_LIST/handle allowlist, detached x64 console profile0x80
 current-user/remote-rejecting two-pipe authentication and single-use192-byte binding.
 Control remains independent of PCM/MF. Work20s and ONE3s reap cannot reset. Separate
 owner30s failsafe terminates its own process; private Job kill-on-close then applies.
-A separately reviewed outer observer must enforce35s, retain exact supervisor
+The [mf-r02 inert delta and outer observer](P03-WP003-INERT-DELTA.md) implement
+the held observer and affected prerequisite contracts; they remain unexecuted.
+The separately reviewed outer observer must enforce35s, retain exact supervisor
 identity/handle and record its exit. A launcher alone supplies neither authority nor
 observation. No observer runs or receives execution authority in this phase.
 
@@ -78,8 +85,8 @@ and static PE/import/CLSID checks produce the package. Include GPL/provenance/lo
 
 The receipt pins source/payload/manifest/helper/supervisor/AirPlay DLL, contract,
 held execution JSON and original toolchain receipt. Held arguments are an exact
-array and source-bound original-evidence destination. They are for a FUTURE reviewed
-35s observer; do not run the command directly now. No authority/reservation/consumption
+array and source-bound original-evidence destination. They invoke the pinned observer for a FUTURE reviewed
+35s dispatch; do not run any held command now. No authority/reservation/consumption
 or TokenProof Capture occurs. Conductor must pin/review the actual outer runner and
 dispatch, and directly verify an ordinary non-elevated terminal/context before use.
 

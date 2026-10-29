@@ -65,7 +65,7 @@ while a codec call is blocked. Native work ends before Completed is sent.
 
 WP-003 adds the [schema2 three-lifecycle and held execution contract](P03-WP003-MF-EXECUTION.md)
 and frozen `tools/offline-mf/probe-contract.json`. All three complete codec sessions
-share the original20s work budget. Manifest v2 pins the exact synthetic input hash.
+share the original20s work budget. Manifest v3 pins the exact synthetic input hash.
 The published signal thresholds below are retained; actual native timestamp/frame
 accounting and complete repeated lifecycle checks are additional pre-execution gates.
 
@@ -101,6 +101,11 @@ The codec/decoder mapping follows Microsoft's [AAC encoder](https://learn.micros
 [AAC decoder](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-decoder) and
 [AAC media types](https://learn.microsoft.com/en-us/windows/win32/medfound/aac-media-types)
 contracts. Runtime interoperability remains untested.
+
+The [mf-r02 inert delta contract](P03-WP003-INERT-DELTA.md) defines ten
+held affected-path cases and the real pinned35s observer. It adds no activation
+authority. Old18-case scopes stay consumed; unchanged shared primitives confer
+no actual acceptance on this different offline supervisor/helper.
 
 ## Static build and remaining gates
 

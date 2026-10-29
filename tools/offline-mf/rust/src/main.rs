@@ -21,9 +21,12 @@ fn connect(name:&str,parent:u32)->io::Result<File>{
  let f=OpenOptions::new().read(true).write(true).open(format!("\\\\.\\pipe\\{name}"))?;let mut pid=0;
  if unsafe{GetNamedPipeServerProcessId(f.as_raw_handle() as isize,&mut pid)}==0 || pid!=parent{return Err(protocol::invalid());}Ok(f)
 }
+mod inert;
 fn run()->Result<(),Box<dyn std::error::Error>>{
  let args:Vec<String>=std::env::args().skip(1).collect();
- if args.len()!=5 || args[0]!="--owned-offline-mf" {return Err(protocol::invalid().into());}
+ if args.first().map(String::as_str)==Some("--offline-inert-leaf"){return inert::leaf(&args);}
+ if args.len()!=6 || args[0]!="--owned-offline-mf" {return Err(protocol::invalid().into());}
+ let case=inert::Case::parse(&args[5])?;
  let parent_value=isize::from_str_radix(&args[3],16)?;
  if parent_value<=0{return Err(protocol::invalid().into());}
  // Own only the explicitly inherited retained-parent handle; never look up/open a PID.
@@ -38,7 +41,10 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
  let binding=bootstrap.child(std::process::id(),created(unsafe{GetCurrentProcess()})?)?;
  let mut control=connect(&args[1],parent_pid)?;let mut data=connect(&args[2],parent_pid)?;
  protocol::send_client_first(&mut control,&mut data)?;
+ if case==inert::Case::StalledControl {std::thread::sleep(std::time::Duration::from_secs(30));return Err(protocol::invalid().into());}
+ let _leaf=if matches!(case,inert::Case::RetainedDescendant|inert::Case::OwnerDeathPrePermit){Some(inert::spawn(&args[1],&binding,&mut data)?)}else{None};
  binding.message(1).write(&mut control)?;
+ if case!=inert::Case::Codec {return inert::root(case,&binding,control,data);}
  let permit=Packet::read(&mut control)?;let mut admission=Admission::new(binding.clone());admission.permit(&permit,now()?)?;
  binding.message(3).write(&mut control)?;
  let cancel=Arc::new(AtomicBool::new(false));let control_write=Arc::new(Mutex::new(control.try_clone()?));
@@ -62,7 +68,7 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
  // FIRST native codec operation: only after authenticated, single-use permit + exact input hash.
  let report=match probe::run(&pcm.bytes,&cancel){
   Ok(report)=>report,
-  Err(error)=>format!("{{\"version\":2,\"mode\":\"OfflineMf\",\"source\":\"{}\",\"codecSucceeded\":false,\"cycle\":{},\"errorStage\":\"{}\",\"hresult\":{},\"shutdownHresult\":{},\"audioQualified\":false}}",env!("ROOMFLOW_SOURCE_SHA"),error.cycle,error.stage,error.hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into()),error.shutdown_hresult.map(|x|x.to_string()).unwrap_or_else(||"null".into())).into_bytes()
+  Err(error)=>error.report()
  };
  if report.len()>4096 || cancel.load(Ordering::Acquire) || !binding.current(now()?){return Err(protocol::invalid().into());}
  data.write_all(&(report.len() as u32).to_le_bytes())?;data.write_all(&report)?;data.flush()?;

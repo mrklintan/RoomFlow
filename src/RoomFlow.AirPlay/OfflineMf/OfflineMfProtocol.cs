@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace RoomFlow.AirPlay.OfflineMf;
 
-public enum OfflineMfKind : uint { Hello = 1, OfflineMf = 2, Ready = 3, Completed = 4, Stop = 5, Stopped = 6 }
+public enum OfflineMfKind : uint { Hello = 1, OfflineMf = 2, Ready = 3, Completed = 4, Stop = 5, Stopped = 6, InertProceed = 7 }
 public sealed class OfflineMfBudget
 {
     public long ArmedAt { get; }

@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "status": "HELD_NOT_AUTHORITY",
+  "policies": [
+    "OfflinePath.Codec.v1",
+    "OfflinePath.CleanPrePermit.v1",
+    "OfflinePath.StalledControl.v1",
+    "OfflinePath.StalledData.v1",
+    "OfflinePath.Cancellation.v1",
+    "OfflinePath.HelperCrash.v1",
+    "OfflinePath.RetainedDescendant.v1",
+    "OfflinePath.UncertainCleanup.v1",
+    "OfflinePath.OwnerDeathAfterCreation.v1",
+    "OfflinePath.OwnerDeathBeforeResume.v1",
+    "OfflinePath.OwnerDeathPrePermit.v1"
+  ],
+  "cases": [
+    {
+      "case": "CleanPrePermit",
+      "policy": "OfflinePath.CleanPrePermit.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": false
+    },
+    {
+      "case": "StalledControl",
+      "policy": "OfflinePath.StalledControl.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": false
+    },
+    {
+      "case": "StalledData",
+      "policy": "OfflinePath.StalledData.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": false
+    },
+    {
+      "case": "Cancellation",
+      "policy": "OfflinePath.Cancellation.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": false
+    },
+    {
+      "case": "HelperCrash",
+      "policy": "OfflinePath.HelperCrash.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": false
+    },
+    {
+      "case": "RetainedDescendant",
+      "policy": "OfflinePath.RetainedDescendant.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": false
+    },
+    {
+      "case": "UncertainCleanup",
+      "policy": "OfflinePath.UncertainCleanup.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": true
+    },
+    {
+      "case": "OwnerDeathAfterCreation",
+      "policy": "OfflinePath.OwnerDeathAfterCreation.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": true
+    },
+    {
+      "case": "OwnerDeathBeforeResume",
+      "policy": "OfflinePath.OwnerDeathBeforeResume.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": true
+    },
+    {
+      "case": "OwnerDeathPrePermit",
+      "policy": "OfflinePath.OwnerDeathPrePermit.v1",
+      "attempts": 1,
+      "allowMf": false,
+      "requiresRecoveryAfter": true
+    }
+  ],
+  "workMilliseconds": 20000,
+  "oneReapMilliseconds": 3000,
+  "ownerMaximumMilliseconds": 30000,
+  "outerMaximumMilliseconds": 35000,
+  "outerForcedCleanupStartsMilliseconds": 32000,
+  "allowNativeExecution": false,
+  "allowCapture": false,
+  "allowNetwork": false,
+  "allowSpeakerOutput": false,
+  "oldScopes": "WP002 18 scopes CONSUMED_NO_RETRY; primitive source unchanged; no runtime inheritance",
+  "failureRule": "Original failure stops serial dispatch. No retry/reset/replacement; quarantine/death require separately reviewed recovery before a later scope.",
+  "literalKernelInterval": "INDETERMINATE",
+  "postDeathJobMeasured": false,
+  "ownerResourcesMeasuredAfterDeath": false
+}

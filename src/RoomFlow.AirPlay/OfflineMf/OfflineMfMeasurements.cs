@@ -19,13 +19,19 @@ public static class OfflineMfMeasurements
                 root.GetProperty("source").GetString() != source || root.GetProperty("audioQualified").GetBoolean()) throw Invalid();
             if (!root.GetProperty("codecSucceeded").GetBoolean())
             {
-                Keys(root, ["version", "mode", "source", "codecSucceeded", "cycle", "errorStage", "hresult", "shutdownHresult", "audioQualified"]);
+                Keys(root, ["version", "mode", "source", "codecSucceeded", "cycle", "errorStage", "hresult", "shutdownHresult", "failedCycleMetrics", "audioQualified"]);
                 int cycle = root.GetProperty("cycle").GetInt32();
                 string? stage = root.GetProperty("errorStage").GetString();
-                if (cycle is < 0 or >= LifecycleCount || stage is not ("Input" or "EncoderInit" or "Encode" or "EncoderDrain" or "DecoderInit" or "Decode" or "DecoderDrain" or "EncodedCapacity" or "FrameAccounting" or "PlatformShutdown")) throw Invalid();
+                if (cycle is < 0 or >= LifecycleCount || stage is not ("Input" or "EncoderInit" or "Encode" or "EncoderDrain" or "DecoderInit" or "Decode" or "DecoderDrain" or "EncodedCapacity" or "FrameAccounting" or "PlatformShutdown" or "Metrics")) throw Invalid();
                 int? hresult = NullableInt(root.GetProperty("hresult")), shutdown = NullableInt(root.GetProperty("shutdownHresult"));
                 if (hresult is >= 0 || shutdown is >= 0 || (stage == "PlatformShutdown" && (hresult is not null || shutdown is null))) throw Invalid();
-                throw new OfflineMfCodecException(stage, hresult, shutdown, cycle);
+                var metrics = root.GetProperty("failedCycleMetrics");
+                if (stage == "Metrics")
+                {
+                    if (hresult is not null || metrics.ValueKind != JsonValueKind.Object || ValidateCycle(metrics, cycle, inputFrames, false)) throw Invalid();
+                }
+                else if (metrics.ValueKind != JsonValueKind.Null) throw Invalid();
+                throw new OfflineMfCodecException(stage, hresult, shutdown, cycle, stage == "Metrics" ? metrics.GetRawText() : null);
             }
             Keys(root, ["version", "mode", "source", "codecSucceeded", "lifecycles", "audioQualified"]);
             var cycles = root.GetProperty("lifecycles");
@@ -36,7 +42,7 @@ public static class OfflineMfMeasurements
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException) { throw Invalid(); }
     }
 
-    private static void ValidateCycle(JsonElement r, int index, int inputFrames)
+    private static bool ValidateCycle(JsonElement r, int index, int inputFrames, bool requirePass = true)
     {
         Keys(r, ["cycle", "rate", "channels", "bits", "asc", "inputFrames", "accessUnits", "encodedBytes", "encodedFrames", "encoderDrainUnits",
             "decodedFrames", "decoderDrainFrames", "encodedFirstTime", "encodedEndTime", "decodedFirstTime", "decodedEndTime", "leftSupport", "rightSupport",
@@ -58,9 +64,13 @@ public static class OfflineMfMeasurements
         if (r.GetProperty("leftSupport").GetInt32() != supportLeft || r.GetProperty("rightSupport").GetInt32() != supportRight ||
             r.GetProperty("missingLeft").GetInt32() != inputFrames - supportLeft || r.GetProperty("missingRight").GetInt32() != inputFrames - supportRight ||
             r.GetProperty("unmatchedLeft").GetInt32() != decoded - supportLeft || r.GetProperty("unmatchedRight").GetInt32() != decoded - supportRight) throw Invalid();
-        if (!r.GetProperty("candidateCriteriaPassed").GetBoolean() || left < .80 || right < .80 || left - Math.Abs(crossLeft) < .20 ||
-            right - Math.Abs(crossRight) < .20 || Math.Abs(lagLeft - lagRight) > 1 || decoded + 8192 < inputFrames || decoded > inputFrames + 16384 ||
-            Math.Min(supportLeft, supportRight) < Math.Max(1024, Math.Min(inputFrames, decoded) / 2)) throw new OfflineMfCodecException("Metrics", null, cycleIndex: index);
+        bool measured = left >= .80 && right >= .80 && left - Math.Abs(crossLeft) >= .20 &&
+            right - Math.Abs(crossRight) >= .20 && Math.Abs(lagLeft - lagRight) <= 1 && decoded + 8192 >= inputFrames && decoded <= inputFrames + 16384 &&
+            Math.Min(supportLeft, supportRight) >= Math.Max(1024, Math.Min(inputFrames, decoded) / 2);
+        bool claimed = r.GetProperty("candidateCriteriaPassed").GetBoolean();
+        if (requirePass && (!claimed || !measured)) throw new OfflineMfCodecException("Metrics", null, cycleIndex: index);
+        if (!requirePass && claimed != measured) throw Invalid();
+        return measured;
     }
 
     private static int Support(int input, int decoded, int lag) => Math.Max(0, Math.Min(input, decoded - lag) - Math.Max(0, -lag));

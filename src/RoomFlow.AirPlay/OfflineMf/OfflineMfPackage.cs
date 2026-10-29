@@ -7,7 +7,7 @@ namespace RoomFlow.AirPlay.OfflineMf;
 
 public sealed record OfflineMfManifest(int Version, string Source, string Workspace, string WindowsBuild,
     string Helper, string Supervisor, string LaunchProfile, uint CreationFlags, int WireFrameBytes, int Frames,
-    int MeasurementsVersion, int Lifecycles, string InputSha256, ContainmentFile[] Files);
+    int MeasurementsVersion, int Lifecycles, string InputSha256, int InertContractVersion, string[] Policies, ContainmentFile[] Files);
 
 // File inspection only. Holds every exact payload byte without write/delete sharing until cleanup.
 public sealed class OfflineMfPackage : IDisposable
@@ -29,10 +29,11 @@ public sealed class OfflineMfPackage : IDisposable
             using (var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 4 })) RejectDuplicateKeys(document.RootElement);
             Manifest = JsonSerializer.Deserialize<OfflineMfManifest>(json, new JsonSerializerOptions
             { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw Invalid();
-            if (Manifest.Version != 2 || !Manifest.Source.Equals(source, StringComparison.OrdinalIgnoreCase) || Manifest.Helper != "roomflow-offline-mf.exe" ||
+            if (Manifest.Version != 3 || !Manifest.Source.Equals(source, StringComparison.OrdinalIgnoreCase) || Manifest.Helper != "roomflow-offline-mf.exe" ||
                 Manifest.Supervisor != "RoomFlow.OfflineMf.exe" || Manifest.WindowsBuild != Environment.OSVersion.VersionString ||
                 Manifest.LaunchProfile != InertLaunchContract.Profile || Manifest.CreationFlags != InertLaunchContract.CreationFlags ||
                 Manifest.WireFrameBytes != 65536 || Manifest.Frames != 8 || Manifest.Files.Length is < 3 or > 512 ||
+                Manifest.InertContractVersion != OfflineMfInertContract.Version || !Manifest.Policies.SequenceEqual(Enum.GetValues<OfflineMfCase>().Select(OfflineMfInertContract.Policy)) ||
                 Manifest.MeasurementsVersion != OfflineMfMeasurements.Version || Manifest.Lifecycles != OfflineMfMeasurements.LifecycleCount ||
                 Manifest.InputSha256 != OfflineMfInput.ExpectedSha256 || !Path.IsPathFullyQualified(Manifest.Workspace)) throw Invalid();
             PinnedContainmentPackage.RequireWithin(DirectoryPath, Path.Combine(Manifest.Workspace, "artifacts", "run", "offline-mf"));

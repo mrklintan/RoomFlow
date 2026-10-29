@@ -129,7 +129,7 @@ public sealed class OfflineMfRegressionTests
     [Fact]
     public void CodecFailurePreservesActualStageAndHresultWithoutInventingCleanupCause()
     {
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=2,cycle=0,mode="OfflineMf",source=new string('B',40),codecSucceeded=false,errorStage="Decode",hresult=unchecked((int)0xC00D36B4),shutdownHresult=(int?)null,audioQualified=false});
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=2,cycle=0,mode="OfflineMf",source=new string('B',40),codecSucceeded=false,errorStage="Decode",hresult=unchecked((int)0xC00D36B4),shutdownHresult=(int?)null,failedCycleMetrics=(object?)null,audioQualified=false});
         var failure=Assert.Throws<OfflineMfCodecException>(()=>OfflineMfMeasurements.Validate(bytes,new('B',40),122880));
         Assert.Equal("Decode",failure.Stage);Assert.Equal(unchecked((int)0xC00D36B4),failure.NativeHresult);
         var bad=Encoding.UTF8.GetString(bytes).Replace("Decode","untrusted",StringComparison.Ordinal);
@@ -180,7 +180,7 @@ public sealed class OfflineMfRegressionTests
         if(mutation=="version") f.Change(f.Manifest with{Version=1});
         if(mutation=="lifecycles") f.Change(f.Manifest with{Lifecycles=1});
         if(mutation=="input") f.Change(f.Manifest with{InputSha256=new('0',64)});
-        if(mutation=="duplicate") File.WriteAllText(f.ManifestPath,File.ReadAllText(f.ManifestPath).Replace("\"Version\":2","\"Version\":2,\"Version\":2",StringComparison.Ordinal));
+        if(mutation=="duplicate") File.WriteAllText(f.ManifestPath,File.ReadAllText(f.ManifestPath).Replace("\"Version\":3","\"Version\":3,\"Version\":3",StringComparison.Ordinal));
         if(mutation=="duplicate-file") File.WriteAllText(f.ManifestPath,File.ReadAllText(f.ManifestPath).Replace("\"Bytes\":","\"Bytes\":0,\"Bytes\":",StringComparison.Ordinal));
         Assert.Throws<InvalidDataException>(()=>f.Open());
     }
@@ -199,7 +199,7 @@ public sealed class OfflineMfRegressionTests
             string[] names=["roomflow-offline-mf.exe","RoomFlow.OfflineMf.exe","RoomFlow.OfflineMf.dll","RoomFlow.AirPlay.dll"];
             var files=names.Select(name=>{string p=Path.Combine(folder,name);byte[] bytes=Encoding.UTF8.GetBytes("Synthetic fixture. Never executed. "+name);File.WriteAllBytes(p,bytes);return new ContainmentFile(name,bytes.Length,Convert.ToHexString(SHA256.HashData(bytes)));}).ToArray();
             Helper=Path.Combine(folder,names[0]);ManifestPath=Path.Combine(folder,"offline-mf-manifest.json");
-            Manifest=new(2,Source,_root,Environment.OSVersion.VersionString,names[0],names[1],InertLaunchContract.Profile,InertLaunchContract.CreationFlags,65536,8,OfflineMfMeasurements.Version,OfflineMfMeasurements.LifecycleCount,OfflineMfInput.ExpectedSha256,files);Change(Manifest);
+            Manifest=new(3,Source,_root,Environment.OSVersion.VersionString,names[0],names[1],InertLaunchContract.Profile,InertLaunchContract.CreationFlags,65536,8,OfflineMfMeasurements.Version,OfflineMfMeasurements.LifecycleCount,OfflineMfInput.ExpectedSha256,1,Enum.GetValues<OfflineMfCase>().Select(OfflineMfInertContract.Policy).ToArray(),files);Change(Manifest);
         }
         public void Change(OfflineMfManifest value){Manifest=value;File.WriteAllText(ManifestPath,JsonSerializer.Serialize(value));}
         public OfflineMfPackage Open()=>new(ManifestPath,Hash,Source);
