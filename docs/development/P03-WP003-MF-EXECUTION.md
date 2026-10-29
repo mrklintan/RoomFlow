@@ -125,3 +125,13 @@ Its complete owner schema2, authenticated stop receipt, absolute independent out
 clock and HELD exact recovery sequence are in P03-WP003-INERT-DELTA.md. No codec
 activation precedes affected inert actual acceptance and four independently accepted
 recoveries. Missing original retained observer-exit evidence blocks recovery.
+
+mf-r04 requires every qualifying owner LastPhase to equal its last retained
+checkpoint phase; Codec must end at pre-permit. Null, empty, unknown and contradictory
+phases cannot qualify. The terminal check adds no execution or recovery authority.
+For this managed-only correction, invoke Build-Package.py with
+`--reuse-reviewed-rust-tests-from 885ae4a90f7390db3905e5281f1cd446c79e9c4d`
+and `--toolchain-receipt <approved receipt>` to avoid repeating unaffected Rust tests.
+The builder checks ancestry and an unchanged Rust/probe/measurements tree, records
+the reused source explicitly and still compiles a new source-bound helper/package.
+This reuse is pure-test scope only, with no native qualification inherited.

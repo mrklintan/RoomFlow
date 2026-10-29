@@ -106,6 +106,7 @@ public static class OfflineMfInertOracle
                 if (run.Case == OfflineMfCase.HelperCrash ? error != "EndOfStreamException" : error is not ("OperationCanceledException" or "TaskCanceledException")) return false;
             }
             string? phase = r.GetProperty("LastPhase").GetString();
+            if (phase != checkpoints[^1].Phase) return false;
             bool completed = run.Case is OfflineMfCase.Codec or OfflineMfCase.CleanPrePermit or OfflineMfCase.UncertainCleanup or OfflineMfCase.RetainedDescendant;
             bool result = !quarantine && clean && !killed && exits[0].Code == 0 && completed && work <= 20000;
             if (Bool("CodecCompleted") != (run.Case == OfflineMfCase.Codec) || Bool("InertCompleted") != (completed && run.Case != OfflineMfCase.Codec) ||
@@ -114,7 +115,7 @@ public static class OfflineMfInertOracle
             if (run.Case == OfflineMfCase.Codec && (Bool("InertCompleted") || r.GetProperty("Mode").GetString() != "OfflineMf")) return false;
             return run.Case switch
             {
-                OfflineMfCase.Codec => Bool("ResultSucceeded") && Bool("CodecCompleted") && Bool("PermitIssued") && clean && !killed && exits[0].Code == 0,
+                OfflineMfCase.Codec => phase == "pre-permit" && Bool("ResultSucceeded") && Bool("CodecCompleted") && Bool("PermitIssued") && clean && !killed && exits[0].Code == 0,
                 OfflineMfCase.CleanPrePermit or OfflineMfCase.UncertainCleanup => phase == "pre-permit" && Bool("InertCompleted") && clean && !killed && exits[0].Code == 0,
                 OfflineMfCase.StalledControl => phase == "before-resume" && !Bool("CodecCompleted") && !clean && killed && work >= 20000 && exits[0].Code == 0x504f33,
                 OfflineMfCase.StalledData => phase == "data-write" && Int("FramesQueued") == 1 && Int("FramesWritten") == 1 && Int("FramesAcknowledged") == 0 && Bool("SubmissionUncertain") && Tick("AckReadAt") >= Tick("DataWriteAt") && Tick("DataWriteAt") >= Tick("HelloAt") && !Bool("CodecCompleted") && !clean && killed && work >= 20000 && exits[0].Code == 0x504f33,

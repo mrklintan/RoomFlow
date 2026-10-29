@@ -2,13 +2,21 @@
 from pathlib import Path
 import argparse,datetime,hashlib,json,os,shutil,struct,subprocess,tomllib
 
-parser=argparse.ArgumentParser();parser.add_argument('--toolchain-receipt',required=True);args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--toolchain-receipt',required=True)
+parser.add_argument('--reuse-reviewed-rust-tests-from',help='Reuse unchanged pure Rust test scope at this reviewed source; still compile a new source-bound helper')
+args=parser.parse_args()
 here=Path(__file__).resolve().parent;repo=here.parent.parent
 def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest().upper()
 def git(*args):return subprocess.check_output(['git','-c','safe.directory='+str(repo),'-C',str(repo),*args]).decode().strip()
 source=git('rev-parse','HEAD')
 assert len(source)==40 and not git('status','--porcelain'),'Exact clean source required'
+reuse=args.reuse_reviewed_rust_tests_from
+if reuse:
+    assert len(reuse)==40 and all(c in '0123456789abcdef' for c in reuse),'Full reviewed source required'
+    git('merge-base','--is-ancestor',reuse,source)
+    assert not git('diff',reuse,source,'--','tools/offline-mf/rust','tools/offline-mf/probe-contract.json',
+        'src/RoomFlow.AirPlay/OfflineMf/OfflineMfMeasurements.cs'),'Reviewed Rust/probe scope changed'
 payload=repo/'artifacts/run/offline-mf'/source/'win-x64'
 assert not payload.exists(),'Existing source-bound candidate is immutable'
 stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
@@ -57,7 +65,8 @@ assert not any('fdk' in p['name'].lower() for p in packages),'FDK substitute for
 lock_before=sha(lock)
 run('compiler',[tool['rustc'],'-vV'])
 run('rust-build',[tool['cargo'],'build','--offline','--locked','--release','--target','x86_64-pc-windows-msvc','--bin','roomflow-offline-mf'],here/'rust')
-run('rust-pure-tests',[tool['cargo'],'test','--offline','--locked','--release','--target','x86_64-pc-windows-msvc','--lib','--test','actual_probe'],here/'rust')
+if not reuse:
+    run('rust-pure-tests',[tool['cargo'],'test','--offline','--locked','--release','--target','x86_64-pc-windows-msvc','--lib','--test','actual_probe'],here/'rust')
 run('rust-tree',[tool['cargo'],'tree','--offline','--locked','--target','x86_64-pc-windows-msvc','--edges','normal,build'],here/'rust')
 assert sha(lock)==lock_before and 'fdk' not in (evidence/'rust-tree.log').read_text().lower()
 run('supervisor-publish',['dotnet','publish',str(here/'RoomFlow.OfflineMf/RoomFlow.OfflineMf.csproj'),'-c','Release','-r','win-x64','--self-contained','true','--no-restore','--output',str(payload)])
@@ -120,7 +129,7 @@ assert git('rev-parse','HEAD')==source and not git('status','--porcelain'),'Sour
 result={'source':source,'sourceClean':True,'manifest':str(manifest_path),'manifestSha256':sha(manifest_path),'helperSha256':sha(helper),'supervisorSha256':sha(payload/'RoomFlow.OfflineMf.exe'),'airPlaySha256':sha(payload/'RoomFlow.AirPlay.dll'),'payload':str(payload),'files':len(files),'bytes':sum(f['Bytes'] for f in files),'evidence':str(evidence),'toolchainReceipt':str(receipt_path),'toolchainReceiptSha256':sha(receipt_path),'cargoLockSha256':lock_before,'registryPinsChanged':False,'rustFlags':env['RUSTFLAGS'],'compiledSourceEnvironment':source,'vsDevCmd':tool['vsDevCmd'],'vcToolsInstallDir':env.get('VCToolsInstallDir'),'windowsSdkVersion':env.get('WindowsSDKVersion'),'helperExecuted':False,'supervisorExecuted':False,'mfActivated':False,'testScope':'Pure Rust library and actual-probe codec-stub tests only; no CLI, codec constructor, native Job or supervisor test activation.','nextGate':'Independent exact-source/package review; subsequent handoff/current CI and separately reviewed actual prerequisites before activation.'}
 held={'schema':1,'status':'HELD_NOT_AUTHORITY','source':source,'workspace':str(repo),'manifest':str(manifest_path),'manifestSha256':sha(manifest_path),
     'helperSha256':sha(helper),'supervisorSha256':sha(payload/'RoomFlow.OfflineMf.exe'),'probeContractSha256':sha(payload/'probe-contract.json'),
-    'command':{'executable':str(payload/'RoomFlow.OfflineMf.exe'),'arguments':['--observe-reviewed-offline-path',str(manifest_path),sha(manifest_path),source,str(repo/'artifacts/offline-mf-evidence'/('WP003-mf-r03-'+source+'-Codec')),'Codec']},
+    'command':{'executable':str(payload/'RoomFlow.OfflineMf.exe'),'arguments':['--observe-reviewed-offline-path',str(manifest_path),sha(manifest_path),source,str(repo/'artifacts/offline-mf-evidence'/('WP003-mf-r04-'+source+'-Codec')),'Codec']},
     'context':'Directly verified ordinary non-elevated Windows terminal; no account/executor/sandbox substitution',
     'budgetsMilliseconds':{'work':20000,'oneReap':3000,'ownerFailsafe':30000,'requiredOuterObserver':35000},
     'requiredGates':['Fresh independent exact source/package/numerical review','Conductor affected-prerequisite decision','Publication and exact current CI','Reviewed pinned outer35s observer/dispatch and original receipt destination','Direct ordinary-context verification'],
@@ -129,13 +138,13 @@ held={'schema':1,'status':'HELD_NOT_AUTHORITY','source':source,'workspace':str(r
     'failureRule':'Preserve originals, stop, no retry/repair/reclassification; uncertain cleanup retains durable exclusion',
     'scopeLimit':'Synthetic offline codec only; literal kernel intervals/post-death Job and owner resources remain unmeasured'}
 held['inertContractSha256']=sha(payload/'inert-contract.json')
-held['inertScopes']=[{'scope':'WP003.mf-r03.'+case['case']+'.'+source,'status':'HELD_NOT_AUTHORITY','policy':case['policy'],
+held['inertScopes']=[{'scope':'WP003.mf-r04.'+case['case']+'.'+source,'status':'HELD_NOT_AUTHORITY','policy':case['policy'],
     'attempts':1,'allowNativeExecution':False,'allowMf':False,'requiresRecoveryAfter':case['requiresRecoveryAfter'],
     'command':{'executable':str(payload/'RoomFlow.OfflineMf.exe'),'arguments':['--observe-reviewed-offline-path',str(manifest_path),sha(manifest_path),source,
-        str(repo/'artifacts/offline-mf-evidence'/('WP003-mf-r03-'+source+'-'+case['case'])),case['case']]}} for case in inert['cases']]
+        str(repo/'artifacts/offline-mf-evidence'/('WP003-mf-r04-'+source+'-'+case['case'])),case['case']]}} for case in inert['cases']]
 held['recoveryContractSha256']=sha(payload/'quarantine-recovery-contract.json')
 held['recoveryProcedureSha256']=sha(payload/'Recover-Quarantine.ps1')
-held['recoveryScopes']=[{'scope':'WP003.mf-r03.Recovery.<accepted-original-run>.'+source,'case':case['case'],
+held['recoveryScopes']=[{'scope':'WP003.mf-r04.Recovery.<accepted-original-run>.'+source,'case':case['case'],
     'source':source,'status':'HELD_MISSING_ACTUAL_ORIGINALS_AND_INDEPENDENT_ACCEPTANCE','allowRecovery':False,'attempts':1,'retryAllowed':False,
     'requiredMarkerBytes':32,'requiredMarkerSha256':None,'requiredRetainedOuterExitAcceptance':True,
     'procedure':str(payload/'Recover-Quarantine.ps1'),'procedureSha256':sha(payload/'Recover-Quarantine.ps1')}
@@ -143,6 +152,8 @@ held['recoveryScopes']=[{'scope':'WP003.mf-r03.Recovery.<accepted-original-run>.
 held['executionSequence']=inert['executionSequence']
 held['serialRule']='Stop first unexpected result. Quarantine/death consume and preserve global exclusion; later scopes await separate reviewed recovery. No reset in observer/helper/builder.'
 held_path=evidence/'held-execution.json';held_path.write_text(json.dumps(held,indent=2)+'\n')
+result['reusedPureRustTestSource']=reuse
+if reuse:result['testScope']='No Rust tests executed in this build; unchanged pure Rust/probe scope reused from the recorded reviewed source. New helper compiled only; no CLI, native Job, MF or supervisor activation.'
 result.update(heldExecution=str(held_path),heldExecutionSha256=sha(held_path),probeContractSha256=sha(payload/'probe-contract.json'),inertContractSha256=sha(payload/'inert-contract.json'),recoveryContractSha256=sha(payload/'quarantine-recovery-contract.json'),recoveryProcedureSha256=sha(payload/'Recover-Quarantine.ps1'),manifestVersion=3,inertContractVersion=1,measurementsVersion=2,lifecycles=3,inputSha256=contract['inputSha256'])
 (evidence/'package-receipt.json').write_text(json.dumps(result,indent=2)+'\n')
 (repo/'artifacts/latest-offline-mf-package.json').write_text(json.dumps(result,indent=2)+'\n')

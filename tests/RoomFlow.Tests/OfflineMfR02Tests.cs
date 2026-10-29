@@ -120,6 +120,20 @@ public sealed class OfflineMfR02Tests
         int ownerExit = quarantine || deadline || value is OfflineMfCase.Cancellation or OfflineMfCase.HelperCrash ? 3 : 0;
         bool Check(byte[] bytes) => OfflineMfInertOracle.ValidateOwner(bytes, run, ownerExit, exits.ToArray(), quarantine, quarantine, points, 1000, stop + 25);
         var good = JsonSerializer.SerializeToUtf8Bytes(r, OfflineMfInertContract.Json); Assert.True(Check(good));
+        // Frozen mf-r03 counterexamples plus all legitimate terminal boundaries. Use the real raw oracle.
+        foreach (string? phase in new string?[] { null, "", "before-resume", "after-creation", "data-write", "unexpected", "pre-permit" })
+        {
+            var original = JsonNode.Parse(good)!.AsObject(); original["LastPhase"] = phase;
+            Assert.Equal(phase == points[^1].Phase, Check(Encoding.UTF8.GetBytes(original.ToJsonString())));
+            var changedPoints = points.ToArray(); changedPoints[^1] = changedPoints[^1] with { Phase = phase! };
+            // A matching result label cannot repair a checkpoint contradicting its retained sequence.
+            var rawPoints = JsonSerializer.SerializeToUtf8Bytes(changedPoints, OfflineMfInertContract.Json);
+            var retainedPoints = JsonSerializer.Deserialize<OfflineMfCheckpoint[]>(rawPoints, OfflineMfInertContract.Json)!;
+            Assert.Equal(phase == points[^1].Phase, OfflineMfInertOracle.ValidateOwner(
+                Encoding.UTF8.GetBytes(original.ToJsonString()), run, ownerExit, exits.ToArray(), quarantine, quarantine, retainedPoints, 1000, stop + 25));
+            Assert.Equal(phase == points[^1].Phase, OfflineMfInertOracle.ValidateOwner(
+                good, run, ownerExit, exits.ToArray(), quarantine, quarantine, retainedPoints, 1000, stop + 25));
+        }
         foreach (string key in r.Keys.ToArray())
         {
             var bad = JsonNode.Parse(good)!.AsObject(); bad.Remove(key); Assert.False(Check(Encoding.UTF8.GetBytes(bad.ToJsonString())));
