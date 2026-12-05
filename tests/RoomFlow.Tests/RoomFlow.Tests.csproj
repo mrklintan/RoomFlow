@@ -13,4 +13,34 @@
     <ProjectReference Include="../../src/RoomFlow.AirPlay/RoomFlow.AirPlay.csproj" />
     <ProjectReference Include="../../src/RoomFlow.WindowsAudio/RoomFlow.WindowsAudio.csproj" />
   </ItemGroup>
+  <ItemGroup><Content Include="../../tools/offline-mf/fixtures/permit.hex" Link="offline-mf-permit.hex" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><Content Include="../../tools/offline-mf/probe-contract.json" Link="offline-mf-probe-contract.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><Content Include="../../tools/offline-mf/inert-contract.json" Link="offline-mf-inert-contract.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><Compile Include="../../tools/containment/RoomFlow.Containment/ObserverDiagnostics.cs" Link="ObserverDiagnostics.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../src/RoomFlow.App/NativeSessionPipelineFactory.cs" Link="ProductionGuardedRoutingSession.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../src/RoomFlow.App/ReceiverRowViewModel.cs" Link="ProductionReceiverRowViewModel.cs" />
+    <Content Include="../../src/RoomFlow.App/MainWindow.xaml" Link="ProductionMainWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/RoomFlow.App/MainWindowViewModel.cs" Link="ProductionMainWindowViewModel.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/RoomFlow.App/MainWindow.xaml.cs" Link="ProductionMainWindowCode.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/RoomFlow.App/App.xaml.cs" Link="ProductionStartupCode.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/RoomFlow.App/ReceiverPinPrompt.cs" Link="ProductionReceiverPinPrompt.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-preparation-30.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-control-framing-30.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-cleanup-37.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-info-schema-34.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-packet-clock-33.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-clock-30.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-sender-clock-30.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-preparation-29.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-control-framing-29.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-preparation-28.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-clock-24.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-clock-23.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-pair-25.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-http-framing-25.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-pair-23.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-clock-21.hex" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures/native-terminal-17.hex" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

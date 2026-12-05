@@ -1,0 +1,52 @@
+using RoomFlow.AirPlay.Helper;
+
+namespace RoomFlow.AirPlay.Containment;
+
+// Shared by actual observer and pure regression tests. No IO/Win32/file-existence heuristics.
+public static class ContainmentCaseOracle
+{
+    private const HelperMilestone Admission = HelperMilestone.PeerFactsChecked | HelperMilestone.ClientPrefixRead | HelperMilestone.SidVerified;
+    private const HelperMilestone Hello = Admission | HelperMilestone.HelloSent | HelperMilestone.HelloAccepted;
+    private const HelperMilestone Inspect = Hello | HelperMilestone.InspectSent;
+    private const HelperMilestone Complete = Inspect | HelperMilestone.InspectAccepted | HelperMilestone.RootExited;
+    private static bool Has(ContainmentOwnerResult r, HelperMilestone flags) => (r.Milestones & flags) == flags;
+    private static bool No(ContainmentOwnerResult r, HelperMilestone flags) => (r.Milestones & flags) == 0;
+
+    public static bool Expected(ContainmentCase fault, ContainmentOwnerResult? r, bool observedExited,
+        bool forcedCleanup, int completePeerCount, bool restrictedHostReady, string? expectedImage = null, string? expectedSha256 = null)
+    {
+        if (r is null || !r.Reaped || r.KillError != 0 || !observedExited || forcedCleanup) return false;
+        bool created = r.HelperProcessId > 0 && r.HelperCreationTime > 0;
+        bool complete = created && r.Outcome == "Inspected" && r.Stage == "Control" &&
+            r.FailureReason == HelperRejectionReason.None && r.AccountingFailureReason == AccountingReason.None && r.PrimaryAccountingRejection is null && r.SecondaryAccountingRejection is null && Has(r, Complete) &&
+            r.ActualHelperExitCode == ContainmentCasePolicy.ExitCode(fault.ToString());
+        bool initialization = r.Outcome == "InitializationRejected" && !created && No(r, Admission | HelperMilestone.HelloSent | HelperMilestone.InspectSent);
+        return fault switch
+        {
+            ContainmentCase.Inspection => complete && r.Accounting?.Binding.Request.Case == "Inspection" && !r.DeadlineExpired && r.WorkMilliseconds is >= 0 and < 20000 &&
+                r.ReapMilliseconds is >= 0 and <= 3000 && expectedImage is not null && expectedSha256 is not null &&
+                r.Accounting is { Status: AccountingStatus.Complete, Reason: AccountingReason.None } &&
+                ProcessAccountingOracle.Qualify(r.Accounting, new(r.HelperProcessId, r.HelperCreationTime), expectedImage, expectedSha256) == AccountingReason.None,
+            ContainmentCase.NoParallel => complete && r.ParallelReservationRejected && completePeerCount == 1,
+            ContainmentCase.Descendant => complete && r.Accounting?.Binding.Request.Case == "Descendant" && !r.DeadlineExpired &&
+                r.WorkMilliseconds is >= 0 and < 20000 && r.ReapMilliseconds is >= 0 and <= 3000 && expectedImage is not null && expectedSha256 is not null &&
+                ProcessAccountingOracle.Qualify(r.Accounting, new(r.HelperProcessId, r.HelperCreationTime), expectedImage, expectedSha256) == AccountingReason.None,
+            ContainmentCase.Deadline or ContainmentCase.Cancellation =>
+                BlockedControlOracle.Expected(fault, r, expectedImage, expectedSha256),
+            ContainmentCase.CleanupTimeout => created && r.Outcome == "ExplicitReapRetry" && Has(r, Complete) &&
+                r.QuarantineObserved && r.ParallelReservationRejected,
+            ContainmentCase.HashMismatch => r.Outcome == "PackageRejected" && r.FailureReason == HelperRejectionReason.ManifestPinMismatch &&
+                !created && r.Milestones == HelperMilestone.None,
+            ContainmentCase.ChildCrash or ContainmentCase.MalformedControl or ContainmentCase.WrongNonce or
+                ContainmentCase.WrongRequest or ContainmentCase.WrongPid or ContainmentCase.PeerPidMismatch or ContainmentCase.PeerSessionMismatch =>
+                RootProtocolOracle.Expected(fault, r, expectedImage, expectedSha256),
+            ContainmentCase.AttributeFailure or ContainmentCase.InheritanceFailure or ContainmentCase.CreateFailure or ContainmentCase.ContainmentFailure => InitializationOracle.Expected(fault, r),
+            ContainmentCase.NestingFailure => initialization && r.Stage == "CreateProcess" && r.LaunchFault == LaunchFault.RestrictedHostNesting &&
+                r.NativeError == 5 && r.FailureReason == HelperRejectionReason.RestrictedNestingRejected && restrictedHostReady,
+            ContainmentCase.AclMismatch => created && r.Stage == "PipePeer" && r.DeadlineExpired &&
+                r.Outcome is "Cancelled" or "DeadlineExceeded" && r.FailureReason == HelperRejectionReason.None &&
+                No(r, Admission | HelperMilestone.HelloSent | HelperMilestone.InspectSent) && Has(r, HelperMilestone.RootExited) && r.ActualHelperExitCode == 23,
+            _ => false // Death cases require the separate exact-identity/live/latch oracle.
+        };
+    }
+}

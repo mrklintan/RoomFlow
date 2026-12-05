@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Light palette. Same keys as the other theme; swapped at runtime by ThemeManager. -->
+  <SolidColorBrush x:Key="BgBrush" Color="#F3F5F9" />
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F7F8FB" />
+  <SolidColorBrush x:Key="HoverBrush" Color="#EEF1F6" />
+  <SolidColorBrush x:Key="PressedBrush" Color="#E3E8F0" />
+  <SolidColorBrush x:Key="LineBrush" Color="#E3E7EE" />
+  <SolidColorBrush x:Key="LineStrongBrush" Color="#CBD3DF" />
+  <SolidColorBrush x:Key="TextBrush" Color="#121C2D" />
+  <SolidColorBrush x:Key="TextSubtleBrush" Color="#556278" />
+  <SolidColorBrush x:Key="TextFaintBrush" Color="#8591A3" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#4B63F0" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#3C52D8" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#E9EDFF" />
+  <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="#14946A" />
+  <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E1F5EC" />
+  <SolidColorBrush x:Key="WarningBrush" Color="#B7700B" />
+  <SolidColorBrush x:Key="WarningSoftBrush" Color="#FFF1D6" />
+  <SolidColorBrush x:Key="ErrorBrush" Color="#D13B4C" />
+  <SolidColorBrush x:Key="ErrorSoftBrush" Color="#FDE7EA" />
+  <SolidColorBrush x:Key="ScrimBrush" Color="#66101828" />
+  <SolidColorBrush x:Key="ScrollThumbBrush" Color="#C5CCD8" />
+</ResourceDictionary>

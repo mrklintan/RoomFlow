@@ -8,13 +8,19 @@ public enum ErrorCode
 {
     DiscoveryUnavailable, EngineUnavailable, PairingRequired, PairingRejected,
     UnsupportedReceiver, StereoUnsupported, ClockSyncFailed, CaptureFailed,
-    RoutingFailed, EngineExited, RestoreFailed, SessionFailed, LiveDelayUnsupported
+    RoutingFailed, EngineExited, RestoreFailed, SessionFailed, LiveDelayUnsupported, AudioHostOutputTimeout
 }
 
-public sealed record SessionError(ErrorCode Code, string Message);
-public sealed class RoomFlowException(ErrorCode code, string message) : Exception(message)
+public enum PreparationCheckpoint { Unknown, BeforeAuthorization, AfterAuthorization, BeforeHostConnect, AfterHostConnect, AfterReceiverPrepare, BeforeCapture, BeforeRoutingCommit, DuringAuthorization, BeforeCoordinatorStart }
+public enum ReceiverTargetChange { None, UnavailableOrOverlapping, LogicalMembership, IdentityOrKind, EndpointInventory, AuthenticationAdvertisement, ServiceAdvertisement }
+public sealed record SessionError(ErrorCode Code, string Message, PreparationCheckpoint PreparationCheckpoint=PreparationCheckpoint.Unknown, ReceiverTargetChange TargetChange=ReceiverTargetChange.None, PreparationFailureDetails? Preparation=null);
+public sealed class RoomFlowException(ErrorCode code, string message, Exception? innerException=null) : Exception(message,innerException)
 {
     public ErrorCode Code { get; } = code;
+    public PreparationCheckpoint PreparationCheckpoint { get; init; }
+    public ReceiverTargetChange TargetChange { get; init; }
+    public PreparationFailureDetails? Preparation { get; init; }
+    public ReceiverTargetComparison? TargetComparison { get; init; }
 }
 
 public sealed record ReceiverSelection
@@ -34,6 +40,9 @@ public sealed record ReceiverSelection
 public sealed record SessionRequest
 {
     public ImmutableArray<ReceiverSelection> Receivers { get; }
+    public SessionReceiverCatalog? Targets { get; private init; }
+    public SessionRequest CaptureTargets(IReceiverCatalog discovery) =>
+        this with { Targets = new SessionReceiverCatalog(discovery, Receivers.Select(room => room.Id)) };
     public SessionRequest(IEnumerable<ReceiverSelection> receivers)
     {
         ArgumentNullException.ThrowIfNull(receivers);
@@ -50,12 +59,17 @@ public sealed record SessionSnapshot(SessionPhase Phase, ImmutableArray<Receiver
     long FramesSent, bool IsClosed)
 {
     public static SessionSnapshot Initial { get; } = new(SessionPhase.Idle, [], [], [], false, 0, false);
+    public bool CleanupPending { get; init; }
+    // Historical last explicit attempt, independent of current cleanup/phase.
+    public SessionError? LastAttemptFailure { get; init; }
 }
 
-public interface ISessionCoordinator : IReceiverDelayController
+public interface ISessionCoordinator : IReceiverDelayController, IReceiverStreamTelemetry
 {
     SessionSnapshot Snapshot { get; }
     Task<SessionStartResult> StartAsync(SessionRequest request, CancellationToken cancellationToken = default);
     Task StopAsync(CancellationToken cancellationToken = default);
     Task CloseAsync(CancellationToken cancellationToken = default);
+    Task<int> SetReceiverVolumeAsync(ReceiverId receiver, VolumeState requested,
+        CancellationToken cancellationToken = default);
 }

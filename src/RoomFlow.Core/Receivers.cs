@@ -35,6 +35,7 @@ public sealed record ReceiverDescriptor(
     public ImmutableArray<ServiceAdvertisement> Services { get; init; } = [];
     public ReceiverCapabilities? Capabilities { get; init; }
     public bool ConflictingIdentity { get; init; }
+    public bool ConflictingGroupMembership { get; init; }
 }
 
 public sealed record LogicalReceiver(
@@ -42,6 +43,7 @@ public sealed record LogicalReceiver(
     bool StereoConfirmed, GroupEvidence GroupEvidence)
 {
     public ReceiverGrouping Grouping { get; init; }
+    public bool IsIndividualAlternative { get; init; }
     public string Status { get; init; } = "Audio support is not verified.";
 }
 

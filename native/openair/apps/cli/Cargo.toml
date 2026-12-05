@@ -1,0 +1,30 @@
+# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+[package]
+name = "openair-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "openair"
+path = "src/main.rs"
+
+[dependencies]
+openair-client = { path = "../../crates/client", default-features = false }
+openair-discovery = { path = "../../crates/discovery" }
+openair-rtsp = { path = "../../crates/rtsp" }
+openair-core = { path = "../../crates/core" }
+openair-capture = { path = "../../crates/capture" }
+openair-tui = { path = "../../crates/tui", default-features = false }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+ctrlc.workspace = true
+
+[features]
+default = ["aac", "fdk-aac"]
+aac = ["openair-client/aac", "openair-tui/aac"]
+fdk-aac = ["aac", "openair-client/fdk-aac", "openair-tui/fdk-aac"]
+mf-aac = ["aac", "openair-client/mf-aac", "openair-tui/mf-aac"]

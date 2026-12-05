@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF owns startup and PerMonitorV2 in app.manifest. WinForms is used only
+         for NotifyIcon, so its generated ApplicationConfiguration DPI rule does not apply. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
@@ -9,10 +13,16 @@
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/RoomFlow.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets/RoomFlow.ico" />
     <ProjectReference Include="../RoomFlow.Application/RoomFlow.Application.csproj" />
     <ProjectReference Include="../RoomFlow.AirPlay/RoomFlow.AirPlay.csproj" />
     <ProjectReference Include="../RoomFlow.WindowsAudio/RoomFlow.WindowsAudio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../docs/LOCAL-USE.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/REQUIREMENT-STATUS.md" Link="REQUIREMENT-STATUS.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

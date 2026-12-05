@@ -1,0 +1,81 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/discovery",
+    "crates/crypto",
+    "crates/pairing",
+    "crates/rtsp",
+    "crates/audio-codec",
+    "crates/audio-rtp",
+    "crates/timing",
+    "crates/capture",
+    "crates/ptp-helper",
+    "crates/client",
+    "crates/tui",
+    "apps/cli",
+    "apps/roomflow-host",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Antoine Rossi <antoinenzrossi@gmail.com>"]
+license = "GPL-3.0-only"
+repository = "https://github.com/Antoinenz/OpenAir"
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+
+# mDNS discovery (pure userland)
+mdns-sd = "0.11"
+
+# Crypto
+sha2 = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+chacha20poly1305 = "0.10"
+ed25519-dalek = "2"
+x25519-dalek = "2"
+num-bigint = "0.4"
+num-traits = "0.2"
+rand = "0.8"
+srp = "0.6"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+plist = "1"
+
+# Audio capture
+cpal = "0.15"
+
+# AAC encoding (buffered AirPlay 2 streams, PT=103)
+fdk-aac = "0.8"
+
+# WAV file decoding
+hound = "3"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Error handling
+thiserror = "1"
+anyhow = "1"
+
+# Async traits
+async-trait = "0.1"
+
+# TUI
+ratatui = "0.28"
+crossterm = "0.28"
+
+# Ctrl+C handling
+ctrlc = "3"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "status": "HELD_NOT_AUTHORITY",
+  "phase": "mf-r03",
+  "allowRecovery": false,
+  "attempts": 1,
+  "retryAllowed": false,
+  "workspace": "C:\\Git\\RoomFlow-WP003",
+  "markerRelativePath": "artifacts/containment-evidence/.execution.lock",
+  "markerBytes": 32,
+  "allowedCases": [
+    "UncertainCleanup",
+    "OwnerDeathAfterCreation",
+    "OwnerDeathBeforeResume",
+    "OwnerDeathPrePermit"
+  ],
+  "requiredOriginals": [
+    "request.json",
+    "launch.json",
+    "outer-result.json",
+    "coverage-0.json"
+  ],
+  "requiredAcceptance": "APPROVED_EXACT_QUARANTINE_RECOVERY_PREUSE",
+  "requiredSettledEvidence": [
+    "Original retained outer launch handle signalled; matching PID/birth/exit/time; released and outer process exited",
+    "Retained owner and every identity in last complete covered checkpoint signalled, matching exit/time and released",
+    "Original outer result accepted without forced cleanup; no unobserved process/handle or I/O uncertainty",
+    "Exact source/run/manifest and marker bytes/hash independently reconciled; no parallel owner; original report and all linked originals hashed"
+  ],
+  "procedure": "Recover-Quarantine.ps1; never called by owner/observer/builder/startup; separately reviewed conductor one-use authorization required",
+  "authorizationSchema": [
+    "schema",
+    "scope",
+    "source",
+    "run",
+    "case",
+    "manifestSha256",
+    "markerSha256",
+    "acceptancePath",
+    "acceptanceSha256",
+    "output",
+    "allowRecovery",
+    "attempts"
+  ],
+  "acceptanceSchema": [
+    "schema",
+    "verdict",
+    "source",
+    "run",
+    "case",
+    "manifestSha256",
+    "markerSha256",
+    "outerIdentity",
+    "processes",
+    "originals",
+    "allObservationsSettled",
+    "parallelOwnerExcluded"
+  ],
+  "processRoles": "Outer, Owner, Root; plus Leaf only for OwnerDeathPrePermit. Every row identity/birth/signalled/exit/time/released from retained handles, never PID absence.",
+  "failureRule": "Stop; preserve marker/evidence; authorization consumed once before mutation, no retry, no arbitrary PID cleanup, no automatic reset.",
+  "limits": "No post-death Job/resource or literal kernel proof. Missing retained outer launch handle evidence blocks recovery and every later case/Codec."
+}

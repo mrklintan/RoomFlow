@@ -174,9 +174,26 @@ public sealed class DiscoveryTests
     {
         const string group = "11111111-2222-3333-4444-555555555555";
         var devices = ReceiverProjection.Build(Enumerable.Range(1, count).Select(i => Service($"02:00:00:00:00:{i:00}", tsid: group)));
-        var logical = Assert.Single(ReceiverProjection.Logical(devices));
+        var all = ReceiverProjection.Logical(devices);
+        var logical = Assert.Single(all.Where(row => row.Id.Value.StartsWith("stereo-advertisement:", StringComparison.Ordinal)));
+        Assert.Equal(count, all.Count(row => row.Grouping == ReceiverGrouping.Single));
+        Assert.All(all.Where(row => row.Grouping == ReceiverGrouping.Single), row => Assert.True(row.IsIndividualAlternative));
         Assert.Equal(grouping, logical.Grouping); Assert.False(logical.StereoConfirmed);
         Assert.Equal(count, logical.Members.Length);
+    }
+
+    [Fact]
+    public void AdvertisedPairUsesSharedGroupNameWithoutChangingIdentityOrInventingLeaderChannels()
+    {
+        const string group="11111111-2222-3333-4444-555555555555";
+        var a=Service("02:00:00:00:00:01",tsid:group);var b=Service("02:00:00:00:00:02",tsid:group);
+        a=a with{Txt=a.Txt.Add("gpn","Högtalare Par").Add("igl","1")};b=b with{Txt=b.Txt.Add("gpn","Högtalare Par").Add("igl","0")};
+        LogicalReceiver Pair(params ServiceAdvertisement[] services)=>Assert.Single(ReceiverProjection.Logical(ReceiverProjection.Build(services)).Where(row=>row.Grouping==ReceiverGrouping.AdvertisedPair));
+        var pair=Pair(a,b);Assert.Equal("Högtalare Par",pair.DisplayName);Assert.False(pair.StereoConfirmed);Assert.Equal(2,pair.Members.Length);
+        Assert.Equal(pair.Id,Pair(b,a).Id);Assert.Equal(pair.Id,Pair(a,b with{Txt=b.Txt.SetItem("gpn","Other")}).Id);
+        Assert.NotEqual("Högtalare Par",Pair(a,b with{Txt=b.Txt.SetItem("gpn","Other")}).DisplayName);
+        Assert.NotEqual("Högtalare Par",Pair(a,b with{Txt=b.Txt.Remove("gpn")}).DisplayName);
+        var safe=Pair(a with{Txt=a.Txt.SetItem("gpn","Pair\r\nName")},b with{Txt=b.Txt.SetItem("gpn","Pair\r\nName")});Assert.Equal("Pair  Name",safe.DisplayName);
     }
 
     [Fact]
@@ -189,6 +206,36 @@ public sealed class DiscoveryTests
         Assert.Equal(2, ReceiverProjection.Logical(tvs).Length);
         var advertisedGroup = Service("02:00:00:00:00:01") with { Txt = Txt(("deviceid", "02:00:00:00:00:01"), ("gid", "same")) };
         Assert.Equal(ReceiverGrouping.Single, Assert.Single(ReceiverProjection.Logical(ReceiverProjection.Build([advertisedGroup]))).Grouping);
+    }
+
+    [Fact]public void MissingDefaultSecurityFieldCannotHideARestrictiveConflictingAdvertisement()
+    {
+        var first=Service("02:00:00:00:00:01") with{Txt=Txt(("deviceid","02:00:00:00:00:01"),("model","AudioAccessory5,1"),("features","0x0,0x10000"))};
+        var descriptor=Assert.Single(ReceiverProjection.Build([first,first with{InterfaceIndex=2,Txt=first.Txt.Add("pw","true")} ]));
+        Assert.True(descriptor.ConflictingIdentity);Assert.Equal(ReceiverGrouping.ConflictingGroup,Assert.Single(ReceiverProjection.Logical([descriptor])).Grouping);
+    }
+
+    [Fact]public void AuthoritativeAirPlaySpeakerModelCannotBeErasedByRaopMetadata()
+    {
+        var airplay=Service("02:00:00:00:00:01",tsid:"11111111-2222-3333-4444-555555555555");
+        var raop=Service("02:00:00:00:00:01","020000000001@Test","_raop._tcp.local.",model:"OtherModel");
+        var receiver=Assert.Single(ReceiverProjection.Build([airplay,raop]));Assert.Equal(ReceiverKind.Speaker,receiver.Kind);Assert.Equal("AudioAccessory5,1",receiver.Capabilities?.Model);Assert.False(receiver.ConflictingIdentity);
+        Assert.Contains(ReceiverProjection.Logical([receiver]),row=>row.IsIndividualAlternative&&row.Grouping==ReceiverGrouping.Single);
+    }
+
+    [Fact]
+    public void IndividualAlternativesSurviveGroupMetadataConflictButNotIdentityEndpointOrSecurityConflict()
+    {
+        var first=Service("02:00:00:00:00:01",tsid:"11111111-2222-3333-4444-555555555555");
+        var changedGroup=first with{InterfaceIndex=2,Txt=first.Txt.SetItem("tsid","aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")};
+        var descriptor=Assert.Single(ReceiverProjection.Build([first,changedGroup]));Assert.False(descriptor.ConflictingIdentity);Assert.True(descriptor.ConflictingGroupMembership);
+        var individual=Assert.Single(ReceiverProjection.Logical([descriptor]));Assert.Equal(descriptor.Id,individual.Id);Assert.Equal(ReceiverGrouping.Single,individual.Grouping);Assert.True(individual.IsIndividualAlternative);
+        foreach(var conflict in new[]{first with{Port=7001},first with{Host="other.local."},first with{Txt=first.Txt.SetItem("pw","true")}})
+        {
+            var input=first with{Txt=first.Txt.SetItem("pw","false")};
+            var unsafeDevice=Assert.Single(ReceiverProjection.Build([input,conflict with{InterfaceIndex=2}]));
+            Assert.True(unsafeDevice.ConflictingIdentity);Assert.Equal(ReceiverGrouping.ConflictingGroup,Assert.Single(ReceiverProjection.Logical([unsafeDevice])).Grouping);
+        }
     }
 
     [Theory]

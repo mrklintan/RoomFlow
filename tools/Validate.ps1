@@ -39,7 +39,7 @@ try {
     $dirty = [bool](& git status --porcelain)
     [ordered]@{ sourceCommit = $commit; dirtyWorkingTree = $dirty; sdk = $sdk; runPath = $runRoot;
         utc = [DateTime]::UtcNow.ToString('o'); appSmokeSkipped = [bool]$SkipAppSmoke;
-        scope = 'P02 discovery; no audio support verified; unsigned development build. LAN evidence recorded separately.' } |
+        scope = 'Managed development validation and file inspection; unsigned build. Native/device/audio support requires separate stage evidence.' } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'build-provenance.json') -Encoding utf8
     [ordered]@{ runPath = $runRoot; evidencePath = $evidence; publishPath = $publish } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/latest-validation.json') -Encoding utf8

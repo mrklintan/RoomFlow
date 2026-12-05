@@ -1,0 +1,33 @@
+# RoomFlow compile-only codec isolation research, 2026-10-25; not a production engine.
+[package]
+name = "openair-client"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+openair-core = { path = "../core" }
+openair-discovery = { path = "../discovery" }
+openair-pairing = { path = "../pairing" }
+openair-rtsp = { path = "../rtsp" }
+openair-crypto = { path = "../crypto" }
+openair-audio-codec = { path = "../audio-codec", default-features = false }
+openair-audio-rtp = { path = "../audio-rtp", default-features = false }
+openair-timing = { path = "../timing" }
+openair-capture = { path = "../capture" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+async-trait.workspace = true
+hound.workspace = true
+plist.workspace = true
+rubato = "5"
+
+[features]
+default = ["aac", "fdk-aac"]
+aac = ["openair-audio-codec/aac", "openair-audio-rtp/aac"]
+fdk-aac = ["aac", "openair-audio-codec/fdk-aac", "openair-audio-rtp/fdk-aac"]
+mf-aac = ["aac", "openair-audio-codec/mf-aac", "openair-audio-rtp/mf-aac"]

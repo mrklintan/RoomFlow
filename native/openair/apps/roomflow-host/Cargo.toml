@@ -1,0 +1,14 @@
+[package]
+name = "roomflow-host"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+openair-capture = { path = "../../crates/capture" }
+openair-client = { path = "../../crates/client", default-features = false, features = ["mf-aac"] }
+openair-rtsp = { path = "../../crates/rtsp" }
+serde.workspace = true
+serde_json.workspace = true
+windows = { version = "=0.54.0", features = ["Win32_Foundation", "Win32_System_Threading"] }

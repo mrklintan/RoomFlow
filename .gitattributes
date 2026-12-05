@@ -4,3 +4,6 @@
 /tools/engine-evaluation/fdk-isolation/OpenAir-alac.patch -text whitespace=-blank-at-eol
 /tools/engine-evaluation/mf-c01/OpenAir-mf-c01.patch -text whitespace=-blank-at-eol
 /tools/engine-evaluation/mf-c01/OpenAir-mf.Cargo.lock -text
+
+# Preserve the derived offline helper lock bytes across Windows checkouts.
+/tools/offline-mf/rust/Cargo.lock -text

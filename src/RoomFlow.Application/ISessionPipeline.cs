@@ -17,4 +17,5 @@ public interface ISessionPipeline
 public interface ISessionPipelineFactory
 {
     ISessionPipeline Create();
+    ISessionPipeline Create(SessionRequest request) => Create();
 }
